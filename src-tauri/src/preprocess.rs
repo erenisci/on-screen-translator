@@ -8,8 +8,16 @@
 //!
 //! 1. grayscale (always — it is also the engine's input format),
 //! 2. upscale x2-x3 (Lanczos-3) when the estimated text height is under ~20 px,
-//! 3. contrast normalize, unless the region already spans the range,
-//! 4. adaptive threshold, only when contrast is measured as low.
+//! 3. contrast normalize, unless the region already spans the range or is
+//!    nearly flat.
+//!
+//! There used to be a fourth rung, an adaptive threshold for low-contrast
+//! regions. It is no longer applied (TD-11): it never showed a gain on the
+//! fixtures, and in the first end-to-end runs it destroyed a single line of
+//! light text in a wide dark selection — the p02–p98 spread measures *sparse*
+//! text as *low-contrast* text, so the threshold fired on exactly the wrong
+//! input. Windows OCR binarizes internally. `adaptive_threshold` stays, tested,
+//! for an engine that wants a binary image.
 //!
 //! Everything here is pure: a buffer in, a buffer out, no OS calls. That is
 //! what makes it testable without a screen (quality/testing-strategy.md).
@@ -29,9 +37,11 @@ const MIN_TEXT_HEIGHT_PX: i32 = 20;
 /// is quadratic.
 const MAX_UPSCALE: u32 = 3;
 
-/// p98 - p02 of the gray histogram. Below this the region is washed out
-/// enough that adaptive thresholding earns its cost.
-const LOW_CONTRAST_SPREAD: u8 = 60;
+/// p98 - p02 of the gray histogram. Below this the 2nd and 98th percentiles
+/// are both background: the region is nearly flat, any text in it is sparse,
+/// and stretching that span to 0-255 would amplify noise twentyfold while
+/// clipping the text itself.
+const NEARLY_FLAT_SPREAD: u8 = 12;
 
 /// Above this the region already spans most of the range and normalizing is a
 /// no-op with extra steps.
@@ -168,18 +178,9 @@ pub fn prepare(crop: &BgraImage) -> Preprocessed {
         steps.push(Step::Upscale(factor));
     }
 
-    if spread < ALREADY_FULL_RANGE {
+    if (NEARLY_FLAT_SPREAD..ALREADY_FULL_RANGE).contains(&spread) {
         normalize_contrast(&mut image);
         steps.push(Step::ContrastNormalize);
-    }
-
-    if spread < LOW_CONTRAST_SPREAD {
-        // Window sized to the text, not the image: a window smaller than a
-        // glyph eats the glyph's interior, a window spanning several lines
-        // behaves like a global threshold.
-        let window = text_height_px.unwrap_or(MIN_TEXT_HEIGHT_PX) * factor as i32 * 2;
-        image = adaptive_threshold(&image, window);
-        steps.push(Step::AdaptiveThreshold);
     }
 
     Preprocessed {
@@ -758,7 +759,7 @@ mod tests {
     }
 
     #[test]
-    fn the_ladder_thresholds_a_low_contrast_region() {
+    fn the_ladder_stretches_but_never_binarizes_a_low_contrast_region() {
         // Mid-gray text on a slightly lighter mid-gray background.
         let mut gray = banded(200, 80, 10, 20);
         for v in &mut gray.pixels {
@@ -775,7 +776,29 @@ mod tests {
 
         let prepared = prepare(&crop);
         assert!(prepared.steps.contains(&Step::ContrastNormalize));
-        assert!(prepared.steps.contains(&Step::AdaptiveThreshold));
-        assert!(prepared.image.pixels.iter().all(|&v| v == 0 || v == 255));
+        assert!(!prepared.steps.contains(&Step::AdaptiveThreshold));
+    }
+
+    /// The regression from the first end-to-end run: one line of light text
+    /// across a wide, empty, dark selection.
+    #[test]
+    fn sparse_text_in_a_flat_field_is_not_stretched_or_binarized() {
+        let (w, h) = (855usize, 225usize);
+        let mut pixels = Vec::with_capacity(w * h * BPP);
+        for y in 0..h {
+            for x in 0..w {
+                // One 3px-tall dotted "line of text" near the top.
+                let ink = (20..23).contains(&y) && x % 3 == 0;
+                let v = if ink { 230 } else { 34 };
+                pixels.extend_from_slice(&[v, v, v, 0xFF]);
+            }
+        }
+        let crop = BgraImage {
+            bounds: Rect::new(315, 295, w as i32, h as i32),
+            pixels,
+        };
+        let prepared = prepare(&crop);
+        assert!(!prepared.steps.contains(&Step::AdaptiveThreshold));
+        assert!(!prepared.steps.contains(&Step::ContrastNormalize));
     }
 }
