@@ -4,10 +4,10 @@
 //! errors. Logic in a command handler is logic that cannot be tested without
 //! Tauri, which is why `pipeline`, `settings` and `capture` hold it instead.
 //!
-//! Commands for milestones that are not built yet return a typed
-//! "not implemented" error naming the milestone, rather than being absent —
-//! a missing command surfaces to the user as an opaque failure with no hint
-//! that the feature simply doesn't exist yet.
+//! Anything slow — OCR, the network — is an `async` command that moves the
+//! work onto a blocking worker thread. A plain `fn` command runs on the main
+//! thread in Tauri v2, where a 500 ms translation would freeze every window
+//! and make `Esc` unresponsive (NFR-R1).
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -17,9 +17,29 @@ use crate::capture::{geometry::Rect, MonitorInfo};
 use crate::error::{AppError, CommandResult};
 use crate::hotkey::{self, HotkeyResult, HotkeyState};
 use crate::protocol;
-use crate::session::SessionStore;
+use crate::session::{ResultStore, SessionStore};
 use crate::settings::{self, Settings};
+use crate::translate::{ProviderId, TranslateResult};
 use crate::windows_mgr;
+
+/// Run blocking work off the main thread.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> CommandResult<T> + Send + 'static,
+) -> CommandResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| AppError::internal(format!("worker thread failed: {e}")))?
+}
+
+fn provider_id(raw: &str) -> CommandResult<ProviderId> {
+    ProviderId::parse(raw).ok_or_else(|| AppError::internal(format!("unknown provider: {raw}")))
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProviderHealth {
+    pub ok: bool,
+    pub message: String,
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,62 +91,78 @@ pub fn get_capture_frame(
 }
 
 #[tauri::command]
-pub fn translate_region(
+pub async fn translate_region(
     app: AppHandle,
     sessions: State<'_, SessionStore>,
+    results: State<'_, ResultStore>,
     rect: Rect,
-) -> CommandResult<serde_json::Value> {
-    crate::pipeline::translate_region(&app, &sessions, rect)
+) -> CommandResult<TranslateResult> {
+    let sessions = sessions.inner().clone();
+    let results = results.inner().clone();
+    blocking(move || crate::pipeline::translate_region(&app, &sessions, &results, rect)).await
 }
 
 /// OCR only — no translation, no network.
 ///
 /// Separate from `translate_region` because the source text has a life of its
-/// own: it is what the overlay falls back to when a provider fails
-/// (invariant 9), and it is how recognition is exercised without a provider
-/// configured at all.
+/// own: it is how recognition is exercised without a provider configured at
+/// all.
 #[tauri::command]
-pub fn recognize_region(
+pub async fn recognize_region(
     sessions: State<'_, SessionStore>,
     rect: Rect,
 ) -> CommandResult<crate::ocr::OcrResult> {
-    crate::pipeline::recognize_region(&sessions, rect)
+    let sessions = sessions.inner().clone();
+    blocking(move || crate::pipeline::recognize_region(&sessions, rect)).await
 }
 
 #[tauri::command]
-pub fn retranslate(_target: String) -> CommandResult<serde_json::Value> {
-    Err(AppError::not_implemented(
-        "Re-translation",
-        "M3 (translation)",
-    ))
+pub async fn retranslate(
+    app: AppHandle,
+    results: State<'_, ResultStore>,
+    target: String,
+) -> CommandResult<TranslateResult> {
+    let results = results.inner().clone();
+    blocking(move || crate::pipeline::retranslate(&app, &results, &target)).await
 }
 
 #[tauri::command]
-pub fn cancel_capture(app: AppHandle, sessions: State<'_, SessionStore>) {
-    crate::pipeline::end_capture(&app, &sessions);
+pub fn cancel_capture(
+    app: AppHandle,
+    sessions: State<'_, SessionStore>,
+    results: State<'_, ResultStore>,
+) {
+    crate::pipeline::end_capture(&app, &sessions, &results);
 }
 
 #[tauri::command]
-pub fn close_overlay(app: AppHandle, sessions: State<'_, SessionStore>) {
-    crate::pipeline::end_capture(&app, &sessions);
+pub fn close_overlay(
+    app: AppHandle,
+    sessions: State<'_, SessionStore>,
+    results: State<'_, ResultStore>,
+) {
+    crate::pipeline::end_capture(&app, &sessions, &results);
 }
 
 #[tauri::command]
-pub fn close_panel(app: AppHandle) {
-    windows_mgr::close_panel(&app);
+pub fn close_panel(app: AppHandle, results: State<'_, ResultStore>) {
+    crate::pipeline::close_panel(&app, &results);
 }
 
 #[tauri::command]
-pub fn get_panel_result() -> CommandResult<Option<serde_json::Value>> {
-    // Nothing to show until the pipeline produces results (M3).
-    Ok(None)
+pub fn get_panel_result(results: State<'_, ResultStore>) -> CommandResult<Option<TranslateResult>> {
+    Ok(results.result())
 }
 
 /* ---------------------------------------------------------- settings ---- */
 
 #[tauri::command]
 pub fn get_settings() -> CommandResult<Settings> {
-    Ok(settings::load().settings)
+    let mut current = settings::load().settings;
+    // The registry is the truth for autostart: the user may have removed the
+    // entry from Task Manager since we last wrote the file (F2).
+    current.start_with_windows = crate::autostart::is_enabled();
+    Ok(current)
 }
 
 #[tauri::command]
@@ -168,41 +204,98 @@ pub fn set_hotkey(app: AppHandle, accelerator: String) -> CommandResult<HotkeyRe
     Ok(result)
 }
 
+/// Write a key straight to Credential Manager. Never echoed back (FR-62).
+/// An empty key clears it.
 #[tauri::command]
-pub fn set_provider_key(_provider: String, _key: String) -> CommandResult<()> {
-    Err(AppError::not_implemented(
-        "Saving a provider key",
-        "M3 (translation)",
-    ))
+pub fn set_provider_key(provider: String, key: String) -> CommandResult<()> {
+    let id = provider_id(&provider)?;
+    let result = if key.trim().is_empty() {
+        crate::secrets::clear_key(id)
+    } else {
+        crate::secrets::set_key(id, &key)
+    };
+    result.map_err(|e| {
+        AppError::new(crate::error::ErrorCode::Internal, "Couldn't save the key.")
+            .with_action("Try again. Windows Credential Manager refused the write.")
+            .with_detail(e.to_string())
+    })
 }
 
 #[tauri::command]
-pub fn has_provider_key(_provider: String) -> CommandResult<bool> {
-    Ok(false)
+pub fn has_provider_key(provider: String) -> CommandResult<bool> {
+    Ok(crate::secrets::has_key(provider_id(&provider)?))
 }
 
 #[tauri::command]
-pub fn clear_provider_key(_provider: String) -> CommandResult<()> {
-    Err(AppError::not_implemented(
-        "Clearing a provider key",
-        "M3 (translation)",
-    ))
+pub fn clear_provider_key(provider: String) -> CommandResult<()> {
+    crate::secrets::clear_key(provider_id(&provider)?)
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+/// FR-63: one real round trip with a fixed English sample — never anything
+/// from the screen.
+#[tauri::command]
+pub async fn test_provider(provider: String) -> CommandResult<ProviderHealth> {
+    let id = provider_id(&provider)?;
+    blocking(move || {
+        let mut current = settings::load().settings;
+        current.provider = id.as_str().to_string();
+        let target = if crate::translate::lang::same_language(&current.target_language, "en") {
+            "tr".to_string()
+        } else {
+            current.target_language.clone()
+        };
+        let input = crate::translate::TranslationInput {
+            blocks: vec![crate::translate::Block {
+                text: "Good morning".into(),
+                bbox: Rect::new(0, 0, 1, 1),
+                confidence: None,
+                line_height: 1,
+                background: None,
+            }],
+            source: Some("en".into()),
+            ocr_ms: 0,
+        };
+        let key = crate::secrets::get_key(id);
+        let transport = crate::translate::UreqTransport::shared();
+        let result = match crate::translate::build_provider(&current, key, transport) {
+            Ok(p) => crate::translate::translate_input(&input, Ok(p.as_ref()), id, &target),
+            Err(e) => crate::translate::translate_input(&input, Err(e), id, &target),
+        };
+        Ok(match result.error {
+            Some(error) => ProviderHealth {
+                ok: false,
+                message: error.message,
+            },
+            None => ProviderHealth {
+                ok: true,
+                message: format!(
+                    "Working — \"Good morning\" → \"{}\"",
+                    result.full_translation
+                ),
+            },
+        })
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn test_provider(_provider: String) -> CommandResult<serde_json::Value> {
-    Err(AppError::not_implemented(
-        "Testing a provider",
-        "M3 (translation)",
-    ))
-}
+pub fn set_autostart(enabled: bool) -> CommandResult<bool> {
+    let actual = crate::autostart::set(enabled).map_err(|e| {
+        AppError::new(
+            crate::error::ErrorCode::Internal,
+            "Couldn't change the startup setting.",
+        )
+        .with_action("Try again, or check Task Manager → Startup apps.")
+        .with_detail(e)
+    })?;
 
-#[tauri::command]
-pub fn set_autostart(_enabled: bool) -> CommandResult<bool> {
-    Err(AppError::not_implemented(
-        "Start with Windows",
-        "M5 (settings)",
-    ))
+    let mut current = settings::load().settings;
+    current.start_with_windows = actual;
+    if let Err(e) = current.save() {
+        warn!(error = %e, "autostart changed but settings save failed");
+    }
+    Ok(actual)
 }
 
 #[tauri::command]
@@ -220,11 +313,15 @@ pub fn list_ocr_languages() -> CommandResult<Vec<String>> {
 /* ----------------------------------------------------------- utility ---- */
 
 #[tauri::command]
-pub fn copy_to_clipboard(_text: String) -> CommandResult<()> {
-    Err(AppError::not_implemented(
-        "Copying to the clipboard",
-        "M4 (results)",
-    ))
+pub fn copy_to_clipboard(text: String) -> CommandResult<()> {
+    crate::desktop::copy_text(&text).map_err(|e| {
+        AppError::new(
+            crate::error::ErrorCode::Internal,
+            "Couldn't copy to the clipboard.",
+        )
+        .with_action("Another app may be holding the clipboard. Try again.")
+        .with_detail(e)
+    })
 }
 
 #[tauri::command]
@@ -233,21 +330,35 @@ pub fn open_settings(app: AppHandle) -> CommandResult<()> {
         .map_err(|e| AppError::internal(format!("settings window failed: {e}")))
 }
 
-/// Allowlisted URLs only. An unrestricted "open this URL" command is a
-/// phishing primitive (docs/operations/security.md).
+/// URLs the app may open. Anything else is refused: an unrestricted "open
+/// this URL" command is a phishing primitive (docs/operations/security.md).
+const EXTERNAL_ALLOWLIST: &[&str] = &[
+    "ms-settings:regionlanguage",
+    "https://github.com/erenisci/on-screen-translator",
+    "https://www.deepl.com/",
+    "https://cloud.google.com/translate",
+    "https://portal.libretranslate.com",
+    "https://mymemory.translated.net/",
+];
+
+pub fn is_allowed_external(url: &str) -> bool {
+    EXTERNAL_ALLOWLIST.iter().any(|allowed| {
+        url == *allowed
+            || (url.starts_with(allowed)
+                && (allowed.ends_with('/')
+                    || allowed.ends_with(':')
+                    || url[allowed.len()..].starts_with(['/', '?', '#'])))
+    })
+}
+
 #[tauri::command]
 pub fn open_external(url: String) -> CommandResult<()> {
-    const ALLOWED: &[&str] = &[
-        "ms-settings:regionlanguage",
-        "https://github.com/erenisci/on-screen-translator",
-    ];
-    if !ALLOWED.iter().any(|allowed| url.starts_with(allowed)) {
-        return Err(AppError::internal(format!("blocked external url: {url}")));
+    if !is_allowed_external(&url) {
+        return Err(AppError::internal(
+            "blocked an external url not on the allowlist",
+        ));
     }
-    Err(AppError::not_implemented(
-        "Opening external links",
-        "M5 (settings)",
-    ))
+    crate::desktop::open_url(&url).map_err(AppError::internal)
 }
 
 #[tauri::command]
@@ -262,4 +373,29 @@ pub fn get_app_info(app: AppHandle) -> CommandResult<AppInfo> {
         hotkey: hotkey.unwrap_or_default(),
         degraded_reasons,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_external_allowlist_matches_whole_prefixes_only() {
+        assert!(is_allowed_external("ms-settings:regionlanguage"));
+        assert!(is_allowed_external(
+            "https://github.com/erenisci/on-screen-translator"
+        ));
+        assert!(is_allowed_external(
+            "https://github.com/erenisci/on-screen-translator/issues"
+        ));
+        assert!(is_allowed_external("https://www.deepl.com/pro-api"));
+
+        assert!(!is_allowed_external(
+            "https://github.com/erenisci/on-screen-translator-evil"
+        ));
+        assert!(!is_allowed_external("https://www.deepl.com.evil.example/"));
+        assert!(!is_allowed_external("https://cloud.google.com/translatex"));
+        assert!(!is_allowed_external("file:///C:/Windows/System32/cmd.exe"));
+        assert!(!is_allowed_external("https://example.com"));
+    }
 }

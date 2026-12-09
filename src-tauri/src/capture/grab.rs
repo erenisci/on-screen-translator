@@ -92,6 +92,46 @@ impl BgraImage {
     ///
     /// Skipping step 3 is the classic bug that works perfectly on a single
     /// monitor and crops the wrong screen the moment one sits to the left.
+    /// The background colour behind `area`, as RGB: the colour of the
+    /// median-luminance pixel on a sparse grid.
+    ///
+    /// In a box drawn tightly around a line of text, background pixels
+    /// outnumber glyph pixels, so the median lands on the background whether
+    /// the text is dark-on-light or light-on-dark — where a mean would land on
+    /// a muddy grey between the two. Used to paint each translation in the
+    /// colours of the app it covers.
+    pub fn background_color(&self, area: &Rect) -> Option<[u8; 3]> {
+        let clamped = area.intersect(&self.bounds);
+        if clamped.is_empty() {
+            return None;
+        }
+        let local = clamped.to_local(self.bounds.x, self.bounds.y);
+        // ~400 samples whatever the size: cheap, and plenty for a median.
+        let step_x = (local.w / 20).max(1) as usize;
+        let step_y = (local.h / 20).max(1) as usize;
+        let stride = self.width() as usize * BPP;
+
+        let mut samples: Vec<(u32, [u8; 3])> = Vec::new();
+        for y in (local.y as usize..(local.y + local.h) as usize).step_by(step_y) {
+            for x in (local.x as usize..(local.x + local.w) as usize).step_by(step_x) {
+                let i = y * stride + x * BPP;
+                let Some(px) = self.pixels.get(i..i + 3) else {
+                    continue;
+                };
+                let (b, g, r) = (px[0], px[1], px[2]);
+                // Rec. 601 luma, integer. u32: 255 * 587 alone overflows u16.
+                let luma = (u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000;
+                samples.push((luma, [r, g, b]));
+            }
+        }
+        if samples.is_empty() {
+            return None;
+        }
+        let mid = samples.len() / 2;
+        samples.select_nth_unstable_by_key(mid, |s| s.0);
+        Some(samples[mid].1)
+    }
+
     pub fn crop(&self, selection: &Rect) -> Result<BgraImage, CaptureError> {
         let clamped = selection.intersect(&self.bounds);
         if clamped.is_empty() {
@@ -270,6 +310,43 @@ mod tests {
 
     /// A synthetic frame whose every pixel encodes its own virtual-desktop
     /// coordinate, so a crop can be checked for having come from the right place.
+    /// A light line of "text" on a dark band: the case a mean gets wrong.
+    #[test]
+    fn background_is_the_dominant_colour_not_the_average() {
+        let bounds = Rect::new(-100, 0, 100, 20);
+        let mut pixels = Vec::new();
+        for y in 0..20 {
+            for _x in 0..100 {
+                // 70% dark background (32,32,36), 30% near-white glyph rows.
+                // Rows, not columns: the sampler steps every row at this
+                // height, so the bright pixels are guaranteed to be sampled.
+                let bgra = if y % 10 < 7 {
+                    [36, 32, 32, 255]
+                } else {
+                    [240, 240, 240, 255]
+                };
+                pixels.extend_from_slice(&bgra);
+            }
+        }
+        let frame = BgraImage { bounds, pixels };
+        assert_eq!(
+            frame.background_color(&Rect::new(-100, 0, 100, 20)),
+            Some([32, 32, 36])
+        );
+        assert_eq!(frame.background_color(&Rect::new(500, 500, 10, 10)), None);
+    }
+
+    /// Pure white is the luma formula's worst case; it once overflowed.
+    #[test]
+    fn a_white_background_does_not_overflow() {
+        let bounds = Rect::new(0, 0, 40, 40);
+        let frame = BgraImage {
+            bounds,
+            pixels: vec![255; 40 * 40 * 4],
+        };
+        assert_eq!(frame.background_color(&bounds), Some([255, 255, 255]));
+    }
+
     fn synthetic_frame(bounds: Rect) -> BgraImage {
         let mut pixels = vec![0u8; BgraImage::expected_len(&bounds)];
         for row in 0..bounds.h {

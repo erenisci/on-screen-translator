@@ -135,9 +135,68 @@ pub fn virtual_bounds(monitors: &[Rect]) -> Rect {
         .fold(Rect::new(0, 0, 0, 0), |acc, m| acc.union(m))
 }
 
+/// Where to put a window of `size` next to `anchor` without covering it,
+/// kept entirely on `monitor`. All physical pixels.
+///
+/// Right of the anchor if it fits, else left, else below, else above; the
+/// cross-axis is clamped onto the monitor. Used for the result panel, which
+/// must not land on top of the text it translates — or on another monitor.
+pub fn place_beside(anchor: &Rect, w: i32, h: i32, monitor: &Rect, gap: i32) -> (i32, i32) {
+    let right = monitor.x + monitor.w;
+    let bottom = monitor.y + monitor.h;
+    let clamp_x = |x: i32| x.clamp(monitor.x, (right - w).max(monitor.x));
+    let clamp_y = |y: i32| y.clamp(monitor.y, (bottom - h).max(monitor.y));
+
+    if anchor.x + anchor.w + gap + w <= right {
+        (anchor.x + anchor.w + gap, clamp_y(anchor.y))
+    } else if anchor.x - gap - w >= monitor.x {
+        (anchor.x - gap - w, clamp_y(anchor.y))
+    } else if anchor.y + anchor.h + gap + h <= bottom {
+        (clamp_x(anchor.x), anchor.y + anchor.h + gap)
+    } else if anchor.y - gap - h >= monitor.y {
+        (clamp_x(anchor.x), anchor.y - gap - h)
+    } else {
+        // The anchor fills the monitor: overlap it, bottom-right corner.
+        (clamp_x(right - w), clamp_y(bottom - h))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_panel_goes_right_of_the_selection_when_there_is_room() {
+        let monitor = Rect::new(-1920, 0, 1920, 1080);
+        let anchor = Rect::new(-1800, 200, 400, 100);
+        assert_eq!(place_beside(&anchor, 420, 320, &monitor, 16), (-1384, 200));
+    }
+
+    #[test]
+    fn the_panel_flips_left_at_the_right_edge_and_stays_on_the_monitor() {
+        let monitor = Rect::new(0, 0, 1920, 1080);
+        let anchor = Rect::new(1500, 900, 400, 100);
+        let (x, y) = place_beside(&anchor, 420, 320, &monitor, 16);
+        assert_eq!(x, 1500 - 16 - 420);
+        // Clamped up so the bottom edge stays on screen.
+        assert_eq!(y, 1080 - 320);
+    }
+
+    #[test]
+    fn a_full_width_selection_puts_the_panel_below_it() {
+        let monitor = Rect::new(1920, 0, 1920, 1080);
+        let anchor = Rect::new(1930, 100, 1900, 200);
+        assert_eq!(place_beside(&anchor, 420, 320, &monitor, 16), (1930, 316));
+    }
+
+    #[test]
+    fn a_selection_covering_the_monitor_still_yields_an_on_screen_panel() {
+        let monitor = Rect::new(0, 0, 1280, 720);
+        let anchor = Rect::new(0, 0, 1280, 720);
+        let (x, y) = place_beside(&anchor, 420, 320, &monitor, 16);
+        assert!(monitor.contains_point(x, y));
+        assert!(monitor.contains_point(x + 419, y + 319));
+    }
 
     /// The layout that breaks naive implementations: a monitor to the LEFT of
     /// the primary, so the virtual desktop origin is negative.
