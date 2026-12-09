@@ -7,13 +7,15 @@ import {
   retranslate,
   toAppError,
 } from '../lib/ipc';
+import { LANGUAGES, languageName, normalizeLang } from '../lib/languages';
 import type { AppError, TranslateResult } from '../lib/types';
 
 /**
  * The copyable companion to the overlay (F8).
  *
  * Deliberately independent of the overlay: closing one does not close the other,
- * so a translation can stay on screen while the user re-selects.
+ * so a translation can stay on screen while the user re-selects, and stays
+ * copyable after `Esc`.
  */
 export function Panel() {
   const [result, setResult] = useState<TranslateResult | null>(null);
@@ -22,7 +24,9 @@ export function Panel() {
 
   useEffect(() => {
     getPanelResult()
-      .then(setResult)
+      .then((initial) => {
+        if (initial) setResult(initial);
+      })
       .catch((thrown: unknown) => setError(toAppError(thrown)));
 
     const pending = onResult((next) => {
@@ -55,56 +59,68 @@ export function Panel() {
       .finally(() => setBusy(false));
   }, []);
 
-  if (!result) {
-    return (
-      <div className="flex h-full items-center justify-center p-4 text-xs opacity-60">
-        {error ? error.message : 'Waiting for a capture…'}
-      </div>
-    );
-  }
+  // A translation failure arrives inside the result (invariant 9); a failure
+  // of the panel's own calls arrives separately. Either is shown the same way.
+  const problem = error ?? result?.error ?? null;
 
   return (
-    <div className="flex h-full flex-col gap-3 p-3 text-sm">
-      <header className="flex items-center justify-between text-xs opacity-70">
-        <span className="tabular-nums">
-          {result.sourceLang} → {result.targetLang}
+    <div className="flex h-full flex-col rounded-lg border border-black/10 dark:border-white/10">
+      <header
+        // The panel is frameless: this strip is how it gets moved.
+        data-tauri-drag-region
+        className="flex cursor-move items-center justify-between gap-2 border-b border-black/10 px-3 py-1.5 text-xs dark:border-white/10"
+      >
+        <span data-tauri-drag-region className="truncate opacity-70">
+          {result
+            ? `${result.sourceLang === 'auto' ? 'Detected' : languageName(result.sourceLang)} → ${languageName(result.targetLang)}`
+            : 'Translation'}
         </span>
         <button
           type="button"
           onClick={() => void closePanel().catch(() => undefined)}
           className="rounded px-1.5 py-0.5 hover:bg-black/10 dark:hover:bg-white/10"
           aria-label="Close"
+          title="Close (Esc)"
         >
           ✕
         </button>
       </header>
 
-      {error ? (
-        <div className="rounded bg-amber-500/15 px-2 py-1.5 text-xs">
-          <p>{error.message}</p>
-          {error.action ? <p className="mt-0.5 opacity-70">{error.action}</p> : null}
+      {!result ? (
+        <div className="flex flex-1 items-center justify-center p-4 text-xs opacity-60">
+          {problem ? problem.message : 'Waiting for a capture…'}
         </div>
-      ) : null}
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 text-sm">
+          {problem ? (
+            <div className="rounded bg-amber-500/15 px-2 py-1.5 text-xs" role="alert">
+              <p>{problem.message}</p>
+              {problem.action ? <p className="mt-0.5 opacity-70">{problem.action}</p> : null}
+            </div>
+          ) : null}
 
-      {/* FR-44: even when translation failed, the extracted source stays here, copyable. */}
-      <TextBlock label="Translation" text={result.fullTranslation} emphasis />
-      <TextBlock label="Source" text={result.fullSource} />
+          {result.sameLanguage ? (
+            <p className="text-xs opacity-70">
+              This text is already in {languageName(result.targetLang)}.
+            </p>
+          ) : null}
 
-      <footer className="mt-auto flex items-center gap-2 text-xs">
-        <RetranslateControl
-          current={result.targetLang}
-          disabled={busy}
-          onRetranslate={handleRetranslate}
-        />
-        {!result.alignmentOk ? (
-          <span
-            className="ml-auto opacity-60"
-            title="Translated segments could not be matched to the original lines"
-          >
-            in-place unavailable
-          </span>
-        ) : null}
-      </footer>
+          {!result.error && !result.sameLanguage ? (
+            <TextBlock label="Translation" text={result.fullTranslation} emphasis />
+          ) : null}
+          {/* FR-44: even when translation failed, the extracted source stays here, copyable. */}
+          <TextBlock label="Original" text={result.fullSource} />
+
+          <footer className="flex items-center gap-2 text-xs">
+            <RetranslateControl
+              current={result.targetLang}
+              disabled={busy}
+              onRetranslate={handleRetranslate}
+            />
+            {busy ? <span className="opacity-60">Translating…</span> : null}
+          </footer>
+        </div>
+      )}
     </div>
   );
 }
@@ -136,7 +152,7 @@ function TextBlock({ label, text, emphasis }: { label: string; text: string; emp
       {/* Scrolls rather than growing the window past a sane height (F8). */}
       <div
         className={`otr-selectable min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded bg-black/5 p-2 dark:bg-white/5 ${
-          emphasis ? '' : 'opacity-75'
+          emphasis ? 'text-base' : 'opacity-75'
         }`}
       >
         {text}
@@ -144,9 +160,6 @@ function TextBlock({ label, text, emphasis }: { label: string; text: string; emp
     </section>
   );
 }
-
-/** Deliberately short: the full language list belongs in Settings, not here. */
-const QUICK_TARGETS = ['tr', 'en', 'de', 'es', 'fr', 'ru', 'ar', 'ja', 'zh'];
 
 function RetranslateControl({
   current,
@@ -157,19 +170,21 @@ function RetranslateControl({
   disabled: boolean;
   onRetranslate: (target: string) => void;
 }) {
+  const code = normalizeLang(current);
+  const known = LANGUAGES.some((l) => l.code === code);
   return (
     <label className="flex items-center gap-1.5">
       <span className="opacity-60">Translate to</span>
       <select
-        value={QUICK_TARGETS.includes(current) ? current : ''}
+        value={known ? code : ''}
         disabled={disabled}
         onChange={(event) => onRetranslate(event.target.value)}
-        className="rounded border border-black/15 bg-transparent px-1 py-0.5 dark:border-white/15"
+        className="rounded border border-black/15 bg-transparent px-1 py-0.5 dark:border-white/15 dark:bg-zinc-900"
       >
-        {!QUICK_TARGETS.includes(current) ? <option value="">{current}</option> : null}
-        {QUICK_TARGETS.map((tag) => (
-          <option key={tag} value={tag}>
-            {tag}
+        {!known ? <option value="">{current}</option> : null}
+        {LANGUAGES.map((language) => (
+          <option key={language.code} value={language.code}>
+            {language.native}
           </option>
         ))}
       </select>

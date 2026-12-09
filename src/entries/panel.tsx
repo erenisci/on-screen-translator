@@ -1,4 +1,4 @@
 import { Panel } from '../panel/Panel';
 import { mount } from './mount';
 
-mount(<Panel />);
+mount(<Panel />, { themed: true });

@@ -1,5 +1,11 @@
 @import 'tailwindcss';
 
+/*
+ * `dark:` follows the app's theme setting (src/lib/theme.ts), which itself
+ * follows Windows unless the user picked light or dark explicitly.
+ */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /* Design tokens. Deliberately few — three small windows, no design system yet. */
 @theme {
   --color-scrim: rgb(0 0 0 / 0.45);
@@ -29,13 +35,15 @@ body {
 body.otr-surface {
   background: white;
   color: #18181b;
+  /* An ordinary window scrolls when it must — a hidden overflow here once made
+     the bottom of Settings unreachable on a short screen. */
+  overflow-y: auto;
 }
 
-@media (prefers-color-scheme: dark) {
-  body.otr-surface {
-    background: #18181b;
-    color: #fafafa;
-  }
+[data-theme='dark'] body.otr-surface {
+  background: #18181b;
+  color: #fafafa;
+  color-scheme: dark;
 }
 
 /* The panel's text is meant to be selected and copied. */
