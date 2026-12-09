@@ -15,13 +15,6 @@
     "security": {
       "csp": "default-src 'self'; img-src 'self' otr: http://otr.localhost https://otr.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
       "assetProtocol": { "enable": false, "scope": [] }
-    },
-    "trayIcon": {
-      "id": "main",
-      "iconPath": "icons/icon.png",
-      "iconAsTemplate": false,
-      "menuOnLeftClick": false,
-      "tooltip": "on-screen-translator"
     }
   },
   "bundle": {

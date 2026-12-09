@@ -4,7 +4,9 @@
 //! network, secrets) and the webview only draws. See CLAUDE.md for the
 //! invariants this crate must not break.
 
+pub mod autostart;
 pub mod capture;
+pub mod desktop;
 pub mod error;
 pub mod hotkey;
 pub mod ipc;
@@ -13,8 +15,10 @@ pub mod ocr;
 pub mod pipeline;
 pub mod preprocess;
 pub mod protocol;
+pub mod secrets;
 pub mod session;
 pub mod settings;
+pub mod translate;
 pub mod tray;
 pub mod windows_mgr;
 
@@ -22,7 +26,7 @@ use tauri::Manager;
 use tracing::{error, info, warn};
 
 use hotkey::HotkeyState;
-use session::SessionStore;
+use session::{ResultStore, SessionStore};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -34,20 +38,28 @@ pub fn run() {
 
     tauri::Builder::default()
         // FR-04: a second launch signals the first and exits, so there is
-        // never a second tray icon or a second global hook.
+        // never a second tray icon or a second global hook. The running app
+        // answers by opening Settings: someone double-clicking the shortcut
+        // again is asking "is it running, and how do I use it?", and a launch
+        // that visibly does nothing reads as broken.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            info!("second instance signalled; focusing the existing one");
-            let _ = app.get_webview_window(windows_mgr::SETTINGS).map(|w| {
-                let _ = w.show();
-                let _ = w.set_focus();
-            });
+            info!("second instance signalled; opening settings");
+            if let Err(e) = windows_mgr::open_settings(app) {
+                warn!(error = %e, "settings_window_failed");
+            }
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(sessions.clone())
+        .manage(ResultStore::new())
         .manage(HotkeyState::new())
         .register_uri_scheme_protocol(protocol::SCHEME, move |ctx, request| {
             let sessions = ctx.app_handle().state::<SessionStore>();
             protocol::handle(&sessions, &request)
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                windows_mgr::trim_if_idle(window.app_handle(), window.label());
+            }
         })
         .invoke_handler(tauri::generate_handler![
             ipc::get_capture_frame,
@@ -76,6 +88,7 @@ pub fn run() {
             let handle = app.handle().clone();
 
             let loaded = settings::load();
+            let first_run = loaded.outcome == settings::LoadOutcome::CreatedDefaults;
             match &loaded.outcome {
                 settings::LoadOutcome::RecoveredFromCorrupt(reason) => {
                     // FR-61: start on defaults and say so, never crash and
@@ -103,6 +116,25 @@ pub fn run() {
             }
 
             tray::build(&handle)?;
+
+            // F2: an autostart entry left by an older install location is
+            // re-pointed here. Never adds one the user didn't ask for.
+            if autostart::repair_if_stale() {
+                info!("autostart entry repaired to the current executable");
+            }
+
+            // NFR-U1: a tray icon alone teaches nobody anything — on Windows
+            // 11 it is hidden in the overflow by default. The first launch
+            // opens Settings, which leads with how to use the app, and
+            // writes the defaults so this happens exactly once.
+            if first_run {
+                if let Err(e) = loaded.settings.save() {
+                    warn!(error = %e, "could not write default settings");
+                }
+                if let Err(e) = windows_mgr::open_settings(&handle) {
+                    warn!(error = %e, "first-run settings window failed");
+                }
+            }
 
             info!(
                 version = %handle.package_info().version,

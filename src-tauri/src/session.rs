@@ -82,3 +82,50 @@ impl SessionStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
+
+/// The last translation, kept for the panel and for re-translation (FR-54).
+///
+/// Separate from `SessionStore` because it outlives the overlay: the panel
+/// stays open after `Esc` so the user can copy from it. Memory only, like the
+/// session, and dropped when the panel closes — or with the overlay, when no
+/// panel was ever opened (NFR-S6).
+#[derive(Clone, Default)]
+pub struct ResultStore(Arc<Mutex<Option<StoredResult>>>);
+
+#[derive(Clone)]
+pub struct StoredResult {
+    pub input: crate::translate::TranslationInput,
+    pub result: crate::translate::TranslateResult,
+}
+
+impl ResultStore {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set(
+        &self,
+        input: crate::translate::TranslationInput,
+        result: crate::translate::TranslateResult,
+    ) {
+        *self.lock() = Some(StoredResult { input, result });
+    }
+
+    pub fn result(&self) -> Option<crate::translate::TranslateResult> {
+        self.lock().as_ref().map(|s| s.result.clone())
+    }
+
+    pub fn input(&self) -> Option<crate::translate::TranslationInput> {
+        self.lock().as_ref().map(|s| s.input.clone())
+    }
+
+    pub fn clear(&self) {
+        *self.lock() = None;
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<StoredResult>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}

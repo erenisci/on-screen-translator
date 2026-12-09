@@ -1,26 +1,23 @@
 //! Orchestrates a capture: topology -> frame -> overlay, then crop ->
 //! pre-process -> OCR -> translate.
 //!
-//! The chain stops at OCR for now: translation arrives in M3
-//! (docs/project/roadmap.md). Rather than fabricate a translation, recognition
-//! runs for real and is cached on the session, and the caller gets a typed
-//! "not implemented" error naming the milestone.
-//!
 //! This module knows nothing about Tauri commands and nothing about the
 //! webview; that direction is one-way on purpose (project-structure.md).
 
 use std::time::Instant;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tracing::{info, warn};
 use uuid::Uuid;
 
-use crate::capture::{geometry::Rect, grab, monitors};
-use crate::error::{AppError, CaptureError};
+use crate::capture::{geometry::Rect, grab, monitors, MonitorInfo};
+use crate::error::{AppError, CaptureError, ErrorCode};
 use crate::ocr::{self, OcrResult};
 use crate::preprocess::{self, Preprocessed};
-use crate::session::{Session, SessionStore};
-use crate::settings;
+use crate::secrets;
+use crate::session::{ResultStore, Session, SessionStore};
+use crate::settings::{self, Settings};
+use crate::translate::{self, ProviderId, TranslateResult, TranslationInput, UreqTransport};
 use crate::windows_mgr;
 
 /// Start a capture: read the layout, grab one frame, open the overlay.
@@ -71,9 +68,21 @@ pub fn begin_capture(app: &AppHandle, sessions: &SessionStore) -> Result<(), App
 }
 
 /// End a capture: destroy the overlay and drop the buffers.
-pub fn end_capture(app: &AppHandle, sessions: &SessionStore) {
+///
+/// The last translation survives only if the panel is showing it — the panel
+/// outlives the overlay on purpose, so the user can copy after `Esc`.
+pub fn end_capture(app: &AppHandle, sessions: &SessionStore, results: &ResultStore) {
     windows_mgr::close_overlay(app);
     sessions.clear();
+    if !windows_mgr::is_panel_open(app) {
+        results.clear();
+    }
+}
+
+/// Close the panel and forget what it was showing.
+pub fn close_panel(app: &AppHandle, results: &ResultStore) {
+    windows_mgr::close_panel(app);
+    results.clear();
 }
 
 /// Crop the selection out of the frozen frame and run the pre-processing
@@ -132,7 +141,7 @@ pub fn recognize_region(sessions: &SessionStore, selection: Rect) -> Result<OcrR
 
     let started = Instant::now();
     let engine = ocr::default_engine();
-    let result = ocr::recognize(&engine, &prepared, requested.as_deref())?;
+    let result = ocr::recognize_best(&engine, &prepared, requested.as_deref())?;
     let ocr_ms = started.elapsed().as_millis();
 
     // Shapes only, never content (invariant 5): counts, languages and timings
@@ -154,24 +163,142 @@ pub fn recognize_region(sessions: &SessionStore, selection: Rect) -> Result<OcrR
     Ok(result)
 }
 
-/// The full pipeline. M1 proves capture and coordinates, M2 adds recognition;
-/// the last leg is honest about not existing yet.
+/// The full pipeline: crop -> pre-process -> OCR -> translate -> present.
+///
+/// Returns `Err` only when there is no text to show at all (capture, crop or
+/// OCR failed). A translation failure comes back as `Ok` with `error` set,
+/// because the recognized text is still the user's to read and copy
+/// (invariant 9).
 pub fn translate_region(
     app: &AppHandle,
     sessions: &SessionStore,
+    results: &ResultStore,
     selection: Rect,
-) -> Result<serde_json::Value, AppError> {
-    let _ = app;
-    // Runs for real, and the result is cached on the session: when translation
-    // lands it reuses exactly this, and until then a failure here is a genuine
-    // capture, coordinate or OCR bug the caller should see rather than a
-    // blanket "not implemented".
+) -> Result<TranslateResult, AppError> {
+    let started = Instant::now();
     let recognized = recognize_region(sessions, selection)?;
+    let ocr_ms = started.elapsed().as_millis() as u64;
 
-    warn!(
-        lines = recognized.lines.len(),
-        "translate_region: recognition complete, translation not implemented (M3)"
+    let settings = settings::load().settings;
+    let mut blocks = translate::blocks_from_ocr(&recognized);
+    // Sampled from the frame already in memory — no new capture (invariant
+    // 3), and a colour is all that leaves this function.
+    sessions.with(|session| {
+        for block in &mut blocks {
+            block.background = session.frame.background_color(&block.bbox);
+        }
+    });
+    let full_text = blocks
+        .iter()
+        .map(|b| b.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    // ADR-0007: from the text, never from the recognizer.
+    let source = translate::resolve_source(settings.source_language.as_deref(), &full_text);
+    let input = TranslationInput {
+        blocks,
+        source,
+        ocr_ms,
+    };
+
+    emit_progress(app, "translate", started);
+    let result = run_translation(&settings, &input, &settings.target_language);
+    log_result(&result, recognized.source_lang.as_str(), input.blocks.len());
+
+    results.set(input, result.clone());
+
+    let monitors = sessions
+        .with(|s| s.topology.monitors.clone())
+        .unwrap_or_default();
+    present(app, &settings, &result, selection, &monitors);
+    Ok(result)
+}
+
+/// Translate the last capture again, into another language (FR-54). No
+/// re-capture, no re-OCR: one request.
+pub fn retranslate(
+    app: &AppHandle,
+    results: &ResultStore,
+    target: &str,
+) -> Result<TranslateResult, AppError> {
+    let input = results.input().ok_or_else(|| {
+        AppError::new(ErrorCode::Internal, "There's nothing to translate again.")
+            .with_action("Press the hotkey and select some text first.")
+    })?;
+    let settings = settings::load().settings;
+    let result = run_translation(&settings, &input, target);
+    log_result(&result, "-", input.blocks.len());
+
+    results.set(input, result.clone());
+    let _ = app.emit("otr://result", &result);
+    Ok(result)
+}
+
+/// Resolve the provider and its key, then translate.
+fn run_translation(settings: &Settings, input: &TranslationInput, target: &str) -> TranslateResult {
+    let id = ProviderId::parse(&settings.provider).unwrap_or(ProviderId::MyMemory);
+    let key = secrets::get_key(id);
+    match translate::build_provider(settings, key, UreqTransport::shared()) {
+        Ok(provider) => translate::translate_input(input, Ok(provider.as_ref()), id, target),
+        Err(e) => translate::translate_input(input, Err(e), id, target),
+    }
+}
+
+/// Show the result where the user asked for it — and always in the panel when
+/// the overlay can't show it in place, so no outcome ends with nothing on
+/// screen (TD-06, invariant 9).
+fn present(
+    app: &AppHandle,
+    settings: &Settings,
+    result: &TranslateResult,
+    selection: Rect,
+    monitors: &[MonitorInfo],
+) {
+    let wants_panel = settings.result_display_mode != "overlay"
+        || result.error.is_some()
+        || (!result.alignment_ok && !result.same_language);
+    if !wants_panel {
+        return;
+    }
+    if let Err(e) = windows_mgr::open_panel(app, selection, monitors) {
+        warn!(error = %e, "panel_window_failed");
+        return;
+    }
+    let _ = app.emit("otr://result", result);
+}
+
+/// Shapes only (invariant 5): counts, languages, timings, outcome.
+fn log_result(result: &TranslateResult, recognizer: &str, blocks: usize) {
+    info!(
+        provider = %result.provider,
+        recognizer_lang = %recognizer,
+        source_lang = %result.source_lang,
+        target_lang = %result.target_lang,
+        blocks,
+        chars = result.full_source.chars().count(),
+        same_language = result.same_language,
+        alignment_ok = result.alignment_ok,
+        error = ?result.error.as_ref().map(|e| e.code),
+        error_detail = ?result.error.as_ref().and_then(|e| e.detail.as_deref()),
+        ocr_ms = result.timings.ocr_ms,
+        translate_ms = result.timings.translate_ms,
+        "translate_complete"
     );
+}
 
-    Err(AppError::not_implemented("Translation", "M3 (translation)"))
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProgressEvent {
+    stage: &'static str,
+    elapsed_ms: u64,
+}
+
+fn emit_progress(app: &AppHandle, stage: &'static str, started: Instant) {
+    let _ = app.emit(
+        "otr://progress",
+        ProgressEvent {
+            stage,
+            elapsed_ms: started.elapsed().as_millis() as u64,
+        },
+    );
 }

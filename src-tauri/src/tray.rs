@@ -2,6 +2,9 @@
 //!
 //! There is no main window and no taskbar entry. Everything the user can reach
 //! without the hotkey, they reach from here.
+//!
+//! Built here and ONLY here — not also in `tauri.conf.json`'s `trayIcon`,
+//! which would create a second icon with the same id.
 
 use tauri::{
     menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
@@ -15,15 +18,25 @@ use crate::windows_mgr;
 
 const ID_CAPTURE: &str = "capture";
 const ID_SETTINGS: &str = "settings";
+const ID_LOGS: &str = "logs";
 const ID_QUIT: &str = "quit";
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
-    let capture = MenuItem::with_id(app, ID_CAPTURE, "Capture", true, None::<&str>)?;
+    let capture = MenuItem::with_id(
+        app,
+        ID_CAPTURE,
+        "Translate text on screen",
+        true,
+        None::<&str>,
+    )?;
     let settings = MenuItem::with_id(app, ID_SETTINGS, "Settings…", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
+    // Error messages point here ("open the log from the tray menu"), so it
+    // has to exist. The log holds shapes and timings only (invariant 5).
+    let logs = MenuItem::with_id(app, ID_LOGS, "Open log folder", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, ID_QUIT, "Quit", true, None::<&str>)?;
 
-    let menu = Menu::with_items(app, &[&capture, &settings, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&capture, &settings, &separator, &logs, &quit])?;
 
     TrayIconBuilder::with_id("main")
         .icon(
@@ -67,15 +80,24 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                 warn!(error = %e, "settings_window_failed");
             }
         }
+        ID_LOGS => {
+            let dir = crate::logging::log_dir();
+            if let Err(e) = crate::desktop::open_url(&dir.to_string_lossy()) {
+                warn!(error = %e, "open_log_folder_failed");
+            }
+        }
         ID_QUIT => {
             info!("quit_requested");
             // Cancel anything in flight and tear down every window first, so
             // quitting during a capture cannot leave an orphan process or a
             // full-screen window over the desktop (NFR-R5).
-            if let Some(sessions) = app.try_state::<crate::session::SessionStore>() {
-                crate::pipeline::end_capture(app, &sessions);
+            if let (Some(sessions), Some(results)) = (
+                app.try_state::<crate::session::SessionStore>(),
+                app.try_state::<crate::session::ResultStore>(),
+            ) {
+                crate::pipeline::close_panel(app, &results);
+                crate::pipeline::end_capture(app, &sessions, &results);
             }
-            windows_mgr::close_panel(app);
             app.exit(0);
         }
         other => warn!(id = other, "unknown tray menu item"),
