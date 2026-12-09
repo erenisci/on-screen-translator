@@ -37,9 +37,10 @@ Driven by `scripts/e2e-smoke.ps1` on a two-monitor desktop (both 100%), Turkish 
 | Settings: Test connection, Start with Windows on/off     | Pass — real request; `Run` value written and removed           |
 | Second launch                                            | Pass — one process, Settings opens                             |
 | Release build, same E2E run                              | Pass                                                          |
+| NSIS installer: silent install, run, silent uninstall   | Pass — per-user, no admin; Start menu link and uninstall entry created and removed |
 
 **Not verified:** a 150%-scaled monitor; a reboot with autostart on; install on a clean machine; DeepL, Google and
-LLM providers with real keys (recorded responses only); the MSI and NSIS installers themselves.
+LLM providers with real keys (recorded responses only); the MSI installer.
 
 ## Measured
 
