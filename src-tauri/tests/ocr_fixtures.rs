@@ -42,7 +42,7 @@ const BLACK: Rgb = (0x11, 0x11, 0x11);
 /// A dark-mode editor: light gray text on a near-black panel.
 const DARK_PANEL: Rgb = (0x1E, 0x1E, 0x1E);
 const DARK_TEXT: Rgb = (0xCC, 0xCC, 0xCC);
-/// Washed out: the case the adaptive threshold exists for.
+/// Washed out: the case contrast normalization exists for.
 const FAINT_BG: Rgb = (0x8C, 0x8C, 0x8C);
 const FAINT_TEXT: Rgb = (0x76, 0x76, 0x76);
 
@@ -353,7 +353,7 @@ fn small_ui_text_is_not_made_worse_by_pre_processing() {
 }
 
 #[test]
-fn low_contrast_text_survives_the_threshold_step() {
+fn low_contrast_text_is_recognized() {
     if !ready("low contrast") {
         return;
     }
@@ -371,6 +371,35 @@ fn low_contrast_text_survives_the_threshold_step() {
     assert!(
         matched(&["license", "expires", "soon"], &result) >= 2,
         "low contrast recognition returned {:?}",
+        words(&result.full_text)
+    );
+}
+
+/// The first end-to-end run's failure: a single line of light text in a wide,
+/// empty, dark selection. The old ladder measured it as low contrast and
+/// binarized it into "wemihg: lYdj:r Iş—şiönı".
+#[test]
+fn a_single_light_line_in_a_wide_dark_selection_is_recognized() {
+    if !ready("sparse dark") {
+        return;
+    }
+
+    let crop = render(
+        Rect::new(-1600, 295, 855, 225),
+        16,
+        "Segoe UI",
+        DARK_TEXT,
+        DARK_PANEL,
+        &[(16, 18, "Warning: Your session will expire in five minutes.")],
+    );
+
+    let result = recognize("sparse dark", &crop).expect("sparse dark should recognize");
+    assert!(
+        matched(
+            &["warning", "your", "session", "will", "expire", "five", "minutes"],
+            &result
+        ) >= 6,
+        "sparse dark recognition returned {:?}",
         words(&result.full_text)
     );
 }
