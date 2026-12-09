@@ -12,7 +12,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u32 = 1;
+/// v2 (M3): the keyless default moved from LibreTranslate to MyMemory, and
+/// two provider fields were added. See `migrate`.
+pub const SCHEMA_VERSION: u32 = 2;
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Shift+T";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -30,6 +32,13 @@ pub struct Settings {
     pub provider: String,
     pub llm_endpoint: Option<String>,
     pub llm_model: Option<String>,
+    /// A self-hosted LibreTranslate server. `None` = the public instance.
+    #[serde(default)]
+    pub libretranslate_endpoint: Option<String>,
+    /// Optional contact email for MyMemory. Raises its free allowance from
+    /// 5,000 to 50,000 characters a day. Sent to MyMemory and nowhere else.
+    #[serde(default)]
+    pub mymemory_email: Option<String>,
 
     pub start_with_windows: bool,
     pub theme: String,
@@ -55,9 +64,13 @@ impl Default for Settings {
             source_language: None,
             hotkey: DEFAULT_HOTKEY.to_string(),
             result_display_mode: "both".to_string(),
-            provider: "libretranslate".to_string(),
+            // ADR-0006: the only provider that works with no key and no
+            // account, which is what NFR-U1 asks of a first run.
+            provider: "mymemory".to_string(),
             llm_endpoint: None,
             llm_model: None,
+            libretranslate_endpoint: None,
+            mymemory_email: None,
             // Opt-in. An app that adds itself to startup uninvited is rude.
             start_with_windows: false,
             theme: "system".to_string(),
@@ -150,11 +163,42 @@ pub fn load() -> Loaded {
 /// than discarding the whole file.
 pub fn parse(raw: &str) -> Result<Settings, String> {
     let mut settings: Settings = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    settings.migrate();
     settings.normalize();
     Ok(settings)
 }
 
+/// A URL a provider may be pointed at: TLS, or plain HTTP to this machine
+/// only — a self-hosted LibreTranslate or a local model never leaves it
+/// (docs/operations/security.md).
+pub fn is_allowed_endpoint(url: &str) -> bool {
+    let url = url.trim().to_ascii_lowercase();
+    if url.starts_with("https://") {
+        return url.len() > "https://".len();
+    }
+    ["http://localhost", "http://127.0.0.1", "http://[::1]"]
+        .iter()
+        .any(|local| {
+            url.strip_prefix(local)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
+        })
+}
+
 impl Settings {
+    /// Bring an older file up to the current schema.
+    pub fn migrate(&mut self) {
+        if self.schema_version < 2 {
+            // v1 defaulted to the public LibreTranslate instance, which now
+            // refuses keyless requests. A v1 user who never pointed it at
+            // their own server was relying on the default, so they get the
+            // new default rather than a provider that cannot work.
+            if self.provider == "libretranslate" && self.libretranslate_endpoint.is_none() {
+                self.provider = "mymemory".to_string();
+            }
+            self.schema_version = 2;
+        }
+    }
+
     /// Repair individual invalid values, leaving everything else intact.
     pub fn normalize(&mut self) {
         let defaults = Settings::default();
@@ -180,21 +224,27 @@ impl Settings {
         }
         if !matches!(
             self.provider.as_str(),
-            "libretranslate" | "deepl" | "google" | "llm"
+            "mymemory" | "libretranslate" | "deepl" | "google" | "llm"
         ) {
             self.provider = defaults.provider.clone();
         }
         if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
             self.theme = defaults.theme.clone();
         }
-        // A custom LLM endpoint is user-trusted but must still be TLS
-        // (docs/operations/security.md).
-        if self
-            .llm_endpoint
-            .as_deref()
-            .is_some_and(|url| !url.starts_with("https://"))
-        {
-            self.llm_endpoint = None;
+        // Custom endpoints are user-trusted but must still be TLS unless they
+        // are on this machine (docs/operations/security.md).
+        for endpoint in [&mut self.llm_endpoint, &mut self.libretranslate_endpoint] {
+            if endpoint
+                .as_deref()
+                .is_some_and(|url| !is_allowed_endpoint(url))
+            {
+                *endpoint = None;
+            }
+        }
+        for field in [&mut self.llm_model, &mut self.mymemory_email] {
+            if field.as_deref().is_some_and(|v| v.trim().is_empty()) {
+                *field = None;
+            }
         }
     }
 
@@ -214,7 +264,7 @@ mod tests {
     fn defaults_are_usable_with_no_configuration() {
         // NFR-U1: install -> hotkey -> translation, no key and no account.
         let settings = Settings::default();
-        assert_eq!(settings.provider, "libretranslate");
+        assert_eq!(settings.provider, "mymemory");
         assert_eq!(settings.hotkey, DEFAULT_HOTKEY);
         assert!(!settings.start_with_windows);
         assert!(!settings.target_language.is_empty());
@@ -288,7 +338,7 @@ mod tests {
 
         // Bad values repaired...
         assert_eq!(settings.result_display_mode, "both");
-        assert_eq!(settings.provider, "libretranslate");
+        assert_eq!(settings.provider, "mymemory");
         assert_eq!(settings.theme, "system");
         // ...good ones kept. Discarding these would be the silent reset that
         // FR-61 forbids.
@@ -314,6 +364,59 @@ mod tests {
         assert_eq!(
             settings.llm_endpoint.as_deref(),
             Some("https://secure.invalid/v1")
+        );
+    }
+
+    #[test]
+    fn local_http_endpoints_are_allowed_and_remote_ones_are_not() {
+        assert!(is_allowed_endpoint("https://api.openai.com/v1"));
+        assert!(is_allowed_endpoint("http://localhost:11434/v1"));
+        assert!(is_allowed_endpoint("http://127.0.0.1:5000"));
+        assert!(is_allowed_endpoint("http://localhost"));
+        assert!(!is_allowed_endpoint("http://192.168.1.10:5000"));
+        assert!(!is_allowed_endpoint("http://localhost.evil.example"));
+        assert!(!is_allowed_endpoint("https://"));
+        assert!(!is_allowed_endpoint("ftp://localhost"));
+    }
+
+    #[test]
+    fn a_v1_file_on_the_dead_public_default_moves_to_the_new_default() {
+        let raw = r#"{
+            "schemaVersion": 1, "targetLanguage": "tr", "sourceLanguage": null,
+            "hotkey": "Ctrl+Shift+T", "resultDisplayMode": "both",
+            "provider": "libretranslate", "llmEndpoint": null, "llmModel": null,
+            "startWithWindows": false, "theme": "system", "logLevel": "info"
+        }"#;
+        let settings = parse(raw).unwrap();
+        assert_eq!(settings.provider, "mymemory");
+        assert_eq!(settings.schema_version, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn a_v1_file_with_its_own_choice_keeps_it() {
+        let raw = r#"{
+            "schemaVersion": 1, "targetLanguage": "tr", "sourceLanguage": null,
+            "hotkey": "Ctrl+Shift+T", "resultDisplayMode": "both",
+            "provider": "deepl", "llmEndpoint": null, "llmModel": null,
+            "startWithWindows": false, "theme": "system", "logLevel": "info"
+        }"#;
+        assert_eq!(parse(raw).unwrap().provider, "deepl");
+    }
+
+    #[test]
+    fn a_self_hosted_libretranslate_survives_migration() {
+        let raw = r#"{
+            "schemaVersion": 1, "targetLanguage": "tr", "sourceLanguage": null,
+            "hotkey": "Ctrl+Shift+T", "resultDisplayMode": "both",
+            "provider": "libretranslate", "llmEndpoint": null, "llmModel": null,
+            "libretranslateEndpoint": "http://localhost:5000",
+            "startWithWindows": false, "theme": "system", "logLevel": "info"
+        }"#;
+        let settings = parse(raw).unwrap();
+        assert_eq!(settings.provider, "libretranslate");
+        assert_eq!(
+            settings.libretranslate_endpoint.as_deref(),
+            Some("http://localhost:5000")
         );
     }
 

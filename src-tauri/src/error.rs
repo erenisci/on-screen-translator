@@ -232,9 +232,103 @@ impl From<crate::ocr::OcrError> for AppError {
     }
 }
 
+/// Map a provider failure to user-facing copy.
+///
+/// Every message names the provider (the user may have several configured
+/// over time) and every one says what to do. None mentions that the source
+/// text is safe: the UI shows that, which is more convincing than saying it.
+pub fn translate_error(
+    err: crate::translate::TranslateError,
+    provider: crate::translate::ProviderId,
+) -> AppError {
+    use crate::translate::{ProviderId, TranslateError};
+
+    let name = provider.display_name();
+    let detail = format!("{}: {err}", provider.as_str());
+
+    match err {
+        TranslateError::Unconfigured(reason) => {
+            AppError::new(ErrorCode::ProviderUnconfigured, reason)
+                .with_action("Open Settings → Translation to finish setting it up.")
+        }
+        TranslateError::Auth => AppError::new(
+            ErrorCode::ProviderAuth,
+            format!("{name} didn't accept the API key."),
+        )
+        .with_action("Check the key in Settings → Translation, then use Test connection."),
+        TranslateError::QuotaExceeded if provider == ProviderId::MyMemory => AppError::new(
+            ErrorCode::ProviderRateLimit,
+            "Today's free translation allowance is used up.",
+        )
+        .with_action(
+            "Add your email in Settings → Translation to raise the free daily limit tenfold, \
+             or try again tomorrow.",
+        ),
+        TranslateError::QuotaExceeded => AppError::new(
+            ErrorCode::ProviderRateLimit,
+            format!("Your {name} quota is used up."),
+        )
+        .with_action("Check your plan with the provider, or switch provider in Settings."),
+        TranslateError::RateLimited => AppError::new(
+            ErrorCode::ProviderRateLimit,
+            format!("{name} is getting too many requests right now."),
+        )
+        .with_action("Wait a few seconds and select the text again."),
+        TranslateError::UnsupportedLanguage(_) => AppError::new(
+            ErrorCode::ProviderUnavailable,
+            format!("{name} can't translate between these two languages."),
+        )
+        .with_action("Pick another target language, or another provider in Settings."),
+        TranslateError::Network(_) => AppError::new(
+            ErrorCode::ProviderUnavailable,
+            format!("Couldn't reach {name}."),
+        )
+        .with_action("Check your internet connection, then select the text again."),
+        TranslateError::Http(_) | TranslateError::BadResponse(_) => AppError::new(
+            ErrorCode::ProviderUnavailable,
+            format!("{name} didn't give a usable answer."),
+        )
+        .with_action("Try again in a moment, or switch provider in Settings."),
+    }
+    .with_detail(detail)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_translation_error_names_an_action_and_hides_internals() {
+        use crate::translate::{ProviderId, TranslateError};
+
+        let errors = [
+            TranslateError::Unconfigured("DeepL needs an API key.".into()),
+            TranslateError::Auth,
+            TranslateError::RateLimited,
+            TranslateError::QuotaExceeded,
+            TranslateError::UnsupportedLanguage("x".into()),
+            TranslateError::Network("Dns Failed".into()),
+            TranslateError::Http(503),
+            TranslateError::BadResponse("no translations array".into()),
+        ];
+        for provider in ProviderId::ALL {
+            for err in errors.clone() {
+                let app = translate_error(err, provider);
+                assert!(app.action.is_some(), "no action for {}", app.message);
+                assert!(!app.message.contains("503"));
+                assert!(!app.message.contains("Dns"));
+                assert!(app.detail.is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn the_free_tier_running_out_tells_the_user_how_to_raise_it() {
+        use crate::translate::{ProviderId, TranslateError};
+        let app = translate_error(TranslateError::QuotaExceeded, ProviderId::MyMemory);
+        assert_eq!(app.code, ErrorCode::ProviderRateLimit);
+        assert!(app.action.unwrap().contains("email"));
+    }
 
     #[test]
     fn error_codes_serialize_to_the_wire_format_the_ui_matches_on() {

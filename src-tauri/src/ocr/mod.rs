@@ -195,10 +195,134 @@ pub fn recognize(
     })
 }
 
+/// Recognize, then check the recognizer was the right one (ADR-0007).
+///
+/// With no language chosen, Windows picks the recognizer from the user's
+/// profile — "tr" on a Turkish Windows, for an English dialog too. Latin
+/// scripts mostly survive that, but not entirely: a Turkish recognizer reads
+/// "in use" as "in üşe" (seen in the first end-to-end run). So when the
+/// recognized text is confidently in another language AND this machine has a
+/// recognizer for it, the same pre-processed image is read once more with that
+/// one. ~35 ms, only on a mismatch, and never a second screen capture.
+///
+/// An explicit user choice is never second-guessed.
+pub fn recognize_best(
+    engine: &dyn OcrEngine,
+    prepared: &Preprocessed,
+    language: Option<&str>,
+) -> Result<OcrResult, OcrError> {
+    use crate::translate::lang;
+
+    let first = recognize(engine, prepared, language)?;
+    if language.is_some() {
+        return Ok(first);
+    }
+    let Some(detected) = lang::detect(&first.full_text) else {
+        return Ok(first);
+    };
+    if lang::same_language(&detected, &first.source_lang) {
+        return Ok(first);
+    }
+    let Ok(available) = engine.available_languages() else {
+        return Ok(first);
+    };
+    let Some(better) = available
+        .iter()
+        .find(|tag| lang::same_language(tag, &detected))
+    else {
+        return Ok(first);
+    };
+    // A failed second pass is no reason to lose a good first one.
+    Ok(recognize(engine, prepared, Some(better)).unwrap_or(first))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::preprocess::{GrayImage, Step};
+
+    /// Answers differently depending on which recognizer it is asked for,
+    /// like the real engine does when the profile language is wrong.
+    struct TwoRecognizers {
+        calls: std::sync::Mutex<Vec<Option<String>>>,
+    }
+
+    impl OcrEngine for TwoRecognizers {
+        fn recognize(
+            &self,
+            _image: &GrayImage,
+            language: Option<&str>,
+        ) -> Result<EngineOutput, OcrError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(language.map(str::to_string));
+            let (text, lang) = match language {
+                Some("en-US") => (
+                    "Save your changes before closing. The file is in use.",
+                    "en-US",
+                ),
+                _ => (
+                    "Save your changes before closing. The file is in üşe.",
+                    "tr",
+                ),
+            };
+            Ok(EngineOutput {
+                lines: vec![raw(text, 0.0, 0.0, 400.0, 20.0)],
+                language: lang.to_string(),
+            })
+        }
+
+        fn available_languages(&self) -> Result<Vec<String>, OcrError> {
+            Ok(vec!["en-US".into(), "tr".into()])
+        }
+
+        fn name(&self) -> &'static str {
+            "two"
+        }
+    }
+
+    #[test]
+    fn english_read_by_a_turkish_recognizer_is_read_again_in_english() {
+        let engine = TwoRecognizers {
+            calls: Default::default(),
+        };
+        let result = recognize_best(&engine, &prepared_2x_on_the_left_monitor(), None).unwrap();
+
+        assert_eq!(result.source_lang, "en-US");
+        assert!(result.full_text.ends_with("in use."));
+        assert_eq!(
+            *engine.calls.lock().unwrap(),
+            vec![None, Some("en-US".to_string())]
+        );
+    }
+
+    #[test]
+    fn an_explicit_language_is_never_second_guessed() {
+        let engine = TwoRecognizers {
+            calls: Default::default(),
+        };
+        let result =
+            recognize_best(&engine, &prepared_2x_on_the_left_monitor(), Some("tr")).unwrap();
+        assert_eq!(result.source_lang, "tr");
+        assert_eq!(engine.calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_matching_recognizer_costs_no_second_pass() {
+        let engine = FakeEngine {
+            lines: vec![raw(
+                "Değişikliklerinizi kaydetmeden pencereyi kapatmak istediğinizden emin misiniz?",
+                0.0,
+                0.0,
+                400.0,
+                20.0,
+            )],
+            language: "tr",
+        };
+        let result = recognize_best(&engine, &prepared_2x_on_the_left_monitor(), None).unwrap();
+        assert_eq!(result.source_lang, "tr");
+    }
 
     /// An engine that returns whatever it was handed. The point of the trait:
     /// the whole stage is testable with no screen and no language pack
