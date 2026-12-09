@@ -79,6 +79,12 @@ export function physicalToCssRect(rect_physical: Rect, view: OverlayView): Rect 
   };
 }
 
+/** A physical length (no origin) -> CSS length. Used for font sizing. */
+export function physicalToCssLength(length_physical: number, view: OverlayView): number {
+  assertUsableScale(view.scaleFactor);
+  return length_physical / view.scaleFactor;
+}
+
 /**
  * Build a positive-area rect from two drag corners.
  *

@@ -1,11 +1,8 @@
 /**
  * The IPC contract, mirrored for the frontend.
  *
- * NOTE: docs/architecture/api.md specifies that these types are GENERATED from
- * the Rust definitions (`types.gen.ts`) so the two sides cannot drift. That
- * generation needs the Rust core to exist first (M2). Until then this file is
- * the hand-authored mirror and must be kept in step with docs/architecture/api.md
- * by hand. Tracked in SCRATCH.md — delete this file when generation lands.
+ * Hand-authored mirror of the Rust types, kept in step with
+ * docs/architecture/api.md by hand. Generating it from Rust is TD-13.
  */
 
 /** BCP-47 language tag, e.g. "en", "tr", "pt-BR". */
@@ -79,32 +76,53 @@ export interface OcrResult {
   engine: string;
 }
 
+/**
+ * One translated **block** (paragraph), not one OCR line: a sentence that
+ * wraps over three lines is translated as one sentence and drawn over the
+ * union of those lines (ADR-0006).
+ */
 export interface TranslatedLine {
+  /** Physical pixels, virtual-desktop space: the union of the block's lines. */
   bbox: Rect;
   source: string;
   translated: string;
-  /** Carried through from the OCR line; `null` when the engine reports none. */
+  /** The least certain line's confidence; `null` when the engine reports none. */
   confidence: number | null;
+  /** Average height of the source lines, physical pixels. Sizes the font. */
+  lineHeight: number;
+  /** RGB of the background behind the source text; null when unknown. */
+  background: [number, number, number] | null;
 }
 
 export interface TranslateResult {
+  /** The user's override, the language detected from the text, or "auto". */
   sourceLang: LangTag;
   targetLang: LangTag;
+  /** Empty when `error` is set, when `sameLanguage`, or when !alignmentOk. */
   lines: TranslatedLine[];
   fullSource: string;
+  /** Empty when `error` is set. */
   fullTranslation: string;
   /**
-   * false => translated segments could not be matched back onto OCR lines.
-   * The overlay MUST NOT render in place; fall back to panel-only.
+   * false => translated segments could not be matched back onto blocks.
+   * The overlay MUST NOT render in place; the panel carries the translation.
    * See docs/project/tech-debt.md TD-06.
    */
   alignmentOk: boolean;
+  /** The text is already in the target language; nothing was sent (FR-43). */
+  sameLanguage: boolean;
+  provider: ProviderId;
+  /**
+   * Translation failed. The source text above is still valid and must stay
+   * visible and copyable (invariant 9).
+   */
+  error: AppError | null;
   timings: { ocrMs: number; translateMs: number; totalMs: number };
 }
 
 export type ResultDisplayMode = 'overlay' | 'panel' | 'both';
 export type ThemePreference = 'system' | 'light' | 'dark';
-export type ProviderId = 'libretranslate' | 'deepl' | 'google' | 'llm';
+export type ProviderId = 'mymemory' | 'libretranslate' | 'deepl' | 'google' | 'llm';
 
 export interface Settings {
   schemaVersion: number;
@@ -116,6 +134,10 @@ export interface Settings {
   provider: ProviderId;
   llmEndpoint: string | null;
   llmModel: string | null;
+  /** A self-hosted LibreTranslate server; null = libretranslate.com, which needs a key. */
+  libretranslateEndpoint: string | null;
+  /** Optional; raises MyMemory's free daily allowance tenfold. */
+  mymemoryEmail: string | null;
   startWithWindows: boolean;
   theme: ThemePreference;
   logLevel: string;

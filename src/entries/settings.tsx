@@ -1,4 +1,4 @@
 import { SettingsWindow } from '../settings/Settings';
 import { mount } from './mount';
 
-mount(<SettingsWindow />);
+mount(<SettingsWindow />, { themed: true });

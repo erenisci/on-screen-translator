@@ -3,6 +3,7 @@ import {
   getSettings,
   hasProviderKey,
   listOcrLanguages,
+  openExternal,
   saveSettings,
   setAutostart,
   setHotkey,
@@ -10,14 +11,17 @@ import {
   testProvider,
   toAppError,
 } from '../lib/ipc';
+import { LANGUAGES, languageLabel, normalizeLang } from '../lib/languages';
+import { acceleratorFromEvent } from './hotkey';
 import type { AppError, ProviderId, Settings } from '../lib/types';
 
 /**
  * One small window, four groups (F9). Every field applies live — nothing here
  * requires a restart (FR-60), so there is no Save button by design.
  *
- * Settings are persisted on field change rather than on close, so nothing is
- * lost if the window is closed abruptly or the app quits.
+ * Choices persist on change; typed fields persist when the field loses focus
+ * or on Enter. Saving every keystroke would hand the core half-typed values —
+ * `h` is not a valid endpoint, and the core would rightly discard it.
  */
 export function SettingsWindow() {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -39,7 +43,10 @@ export function SettingsWindow() {
       if (!previous) return previous;
       const next = { ...previous, ...changes };
       saveSettings(next)
-        .then(setSettings)
+        .then((stored) => {
+          setSettings(stored);
+          setError(null);
+        })
         .catch((thrown: unknown) => setError(toAppError(thrown)));
       return next;
     });
@@ -52,9 +59,11 @@ export function SettingsWindow() {
   }
 
   return (
-    <div className="flex flex-col gap-5 p-4 text-sm">
+    <div className="flex flex-col gap-4 p-4 text-sm">
+      <HowTo hotkey={settings.hotkey} />
+
       {error ? (
-        <div className="rounded bg-amber-500/15 px-2 py-1.5 text-xs">
+        <div className="rounded bg-amber-500/15 px-2 py-1.5 text-xs" role="alert">
           <p>{error.message}</p>
           {error.action ? <p className="mt-0.5 opacity-70">{error.action}</p> : null}
         </div>
@@ -62,34 +71,38 @@ export function SettingsWindow() {
 
       <Group title="Language">
         <Field label="Translate into">
-          <input
-            type="text"
+          <LanguageSelect
             value={settings.targetLanguage}
-            onChange={(e) => patch({ targetLanguage: e.target.value })}
-            className={inputClass}
-            placeholder="tr"
+            onChange={(targetLanguage) => {
+              if (targetLanguage) patch({ targetLanguage });
+            }}
           />
         </Field>
-        <Field label="Read from">
-          <input
-            type="text"
-            value={settings.sourceLanguage ?? ''}
-            onChange={(e) => patch({ sourceLanguage: e.target.value.trim() || null })}
-            className={inputClass}
-            placeholder="Auto-detect"
+        <Field label="Text on screen is in">
+          <LanguageSelect
+            value={settings.sourceLanguage}
+            allowAuto
+            onChange={(sourceLanguage) => patch({ sourceLanguage })}
           />
         </Field>
         {/* FR-34: surfaced here, before a capture fails. */}
         <p className="text-xs opacity-60">
           {ocrLanguages.length > 0
-            ? `Windows can recognize: ${ocrLanguages.join(', ')}`
-            : 'No OCR language packs detected. Add one in Windows language settings.'}
+            ? `Windows can read: ${ocrLanguages.map(languageLabel).join(', ')}. `
+            : 'Windows has no text-recognition language installed. '}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void openExternal('ms-settings:regionlanguage').catch(() => undefined)}
+          >
+            Add a language
+          </button>
         </p>
       </Group>
 
       <Group title="Capture">
         <HotkeyField current={settings.hotkey} onChanged={(hotkey) => patch({ hotkey })} />
-        <Field label="Show result as">
+        <Field label="Show the translation">
           <select
             value={settings.resultDisplayMode}
             onChange={(e) =>
@@ -97,48 +110,28 @@ export function SettingsWindow() {
             }
             className={inputClass}
           >
-            <option value="both">Overlay and panel</option>
-            <option value="overlay">Overlay only</option>
-            <option value="panel">Panel only</option>
+            <option value="both">On the text, and in a panel</option>
+            <option value="overlay">On the text only</option>
+            <option value="panel">In a panel only</option>
           </select>
         </Field>
       </Group>
 
       <Group title="Translation">
-        <Field label="Provider">
+        <Field label="Service">
           <select
             value={settings.provider}
             onChange={(e) => patch({ provider: e.target.value as ProviderId })}
             className={inputClass}
           >
-            <option value="libretranslate">LibreTranslate (no key needed)</option>
-            <option value="deepl">DeepL</option>
-            <option value="google">Google Translate</option>
-            <option value="llm">LLM endpoint</option>
+            <option value="mymemory">MyMemory — free, no key</option>
+            <option value="deepl">DeepL — your API key</option>
+            <option value="google">Google Cloud — your API key</option>
+            <option value="libretranslate">LibreTranslate — your server</option>
+            <option value="llm">AI model — OpenAI-compatible</option>
           </select>
         </Field>
-        <ProviderKeyField provider={settings.provider} />
-        {settings.provider === 'llm' ? (
-          <>
-            <Field label="Endpoint">
-              <input
-                type="url"
-                value={settings.llmEndpoint ?? ''}
-                onChange={(e) => patch({ llmEndpoint: e.target.value.trim() || null })}
-                className={inputClass}
-                placeholder="https://…"
-              />
-            </Field>
-            <Field label="Model">
-              <input
-                type="text"
-                value={settings.llmModel ?? ''}
-                onChange={(e) => patch({ llmModel: e.target.value.trim() || null })}
-                className={inputClass}
-              />
-            </Field>
-          </>
-        ) : null}
+        <ProviderFields settings={settings} patch={patch} />
       </Group>
 
       <Group title="General">
@@ -159,18 +152,53 @@ export function SettingsWindow() {
             onChange={(e) => patch({ theme: e.target.value as Settings['theme'] })}
             className={inputClass}
           >
-            <option value="system">Follow system</option>
+            <option value="system">Follow Windows</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </select>
         </Field>
       </Group>
+
+      <p className="text-xs opacity-50">
+        The screen image never leaves this computer. Only the recognized text is sent, and only to
+        the service chosen above.
+      </p>
     </div>
   );
 }
 
 const inputClass =
-  'w-52 rounded border border-black/15 bg-transparent px-2 py-1 dark:border-white/15';
+  'w-60 rounded border border-black/15 bg-transparent px-2 py-1 dark:border-white/15 dark:bg-zinc-900';
+
+/** The whole manual, where a first-time user will see it. */
+function HowTo({ hotkey }: { hotkey: string }) {
+  return (
+    <section className="rounded-lg bg-sky-500/10 px-3 py-2.5 text-xs leading-relaxed">
+      <p className="mb-1 text-sm font-semibold">How to use</p>
+      <ol className="list-decimal pl-4">
+        <li>
+          Press <Kbd>{hotkey}</Kbd> anywhere — or click the tray icon.
+        </li>
+        <li>Drag a box around the text you want to read.</li>
+        <li>
+          The translation appears on top of it. Press <Kbd>Esc</Kbd> to close.
+        </li>
+      </ol>
+      <p className="mt-1 opacity-70">
+        This window can be closed — the app keeps running in the tray. Find it again from the tray
+        icon (click ^ next to the clock if it's hidden).
+      </p>
+    </section>
+  );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="rounded border border-black/20 bg-white/60 px-1 font-mono text-[11px] dark:border-white/20 dark:bg-black/30">
+      {children}
+    </kbd>
+  );
+}
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -207,10 +235,78 @@ function Toggle({
   );
 }
 
+/** `null` means automatic, and is only offered when `allowAuto` is set. */
+function LanguageSelect({
+  value,
+  allowAuto,
+  onChange,
+}: {
+  value: string | null;
+  allowAuto?: boolean;
+  onChange: (code: string | null) => void;
+}) {
+  const code = value === null ? '' : normalizeLang(value);
+  const known = code === '' || LANGUAGES.some((l) => l.code === code);
+  return (
+    <select
+      value={code}
+      onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}
+      className={inputClass}
+    >
+      {allowAuto ? <option value="">Detect automatically</option> : null}
+      {!known && value ? <option value={code}>{value}</option> : null}
+      {LANGUAGES.map((language) => (
+        <option key={language.code} value={language.code}>
+          {languageLabel(language.code)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** A text input that reports its value when the user is done with it. */
+function TextField({
+  value,
+  onCommit,
+  placeholder,
+  type = 'text',
+}: {
+  value: string | null;
+  onCommit: (value: string | null) => void;
+  placeholder?: string;
+  type?: 'text' | 'url' | 'email';
+}) {
+  const [draft, setDraft] = useState(value ?? '');
+  useEffect(() => setDraft(value ?? ''), [value]);
+
+  const commit = () => {
+    const next = draft.trim() === '' ? null : draft.trim();
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <input
+      type={type}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+      placeholder={placeholder}
+      spellCheck={false}
+      className={inputClass}
+    />
+  );
+}
+
 /**
  * FR-12: a conflicting binding must fail visibly and keep the previous one.
  * The core is the authority on what is actually registered, so we render what
- * it reports rather than what the user typed.
+ * it reports rather than what the user pressed.
+ *
+ * Recording a key press is both easier and less error-prone than asking
+ * someone to type "Ctrl+Shift+T".
  */
 function HotkeyField({
   current,
@@ -219,36 +315,134 @@ function HotkeyField({
   current: string;
   onChanged: (hotkey: string) => void;
 }) {
-  const [draft, setDraft] = useState(current);
+  const [recording, setRecording] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  useEffect(() => setDraft(current), [current]);
-
-  const commit = useCallback(() => {
-    if (draft === current) return;
-    setHotkey(draft)
-      .then((result) => {
-        setDraft(result.active);
-        setMessage(result.ok ? null : result.message);
-        if (result.ok) onChanged(result.active);
-      })
-      .catch((thrown: unknown) => setMessage(toAppError(thrown).message));
-  }, [draft, current, onChanged]);
+  const apply = useCallback(
+    (accelerator: string) => {
+      setRecording(false);
+      if (accelerator === current) return;
+      setHotkey(accelerator)
+        .then((result) => {
+          setMessage(result.ok ? null : result.message);
+          if (result.ok) onChanged(result.active);
+        })
+        .catch((thrown: unknown) => setMessage(toAppError(thrown).message));
+    },
+    [current, onChanged],
+  );
 
   return (
     <div className="flex flex-col gap-1">
-      <Field label="Hotkey">
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          className={inputClass}
-          placeholder="Ctrl+Shift+T"
-        />
+      <Field label="Shortcut">
+        <button
+          type="button"
+          onClick={() => {
+            setRecording(true);
+            setMessage(null);
+          }}
+          onBlur={() => setRecording(false)}
+          onKeyDown={(event) => {
+            if (!recording) return;
+            event.preventDefault();
+            if (event.key === 'Escape') {
+              setRecording(false);
+              return;
+            }
+            const accelerator = acceleratorFromEvent(event);
+            if (accelerator) apply(accelerator);
+          }}
+          className={`${inputClass} text-left ${recording ? 'ring-2 ring-sky-500' : ''}`}
+        >
+          {recording ? 'Press the new shortcut…' : current}
+        </button>
       </Field>
       {message ? <p className="text-xs text-amber-600">{message}</p> : null}
     </div>
+  );
+}
+
+const KEY_PAGES: Partial<Record<ProviderId, { label: string; url: string }>> = {
+  deepl: { label: 'Get a free DeepL API key', url: 'https://www.deepl.com/pro-api' },
+  google: { label: 'Get a Google Cloud key', url: 'https://cloud.google.com/translate' },
+  libretranslate: { label: 'Get a LibreTranslate key', url: 'https://portal.libretranslate.com' },
+};
+
+function ProviderFields({
+  settings,
+  patch,
+}: {
+  settings: Settings;
+  patch: (changes: Partial<Settings>) => void;
+}) {
+  const provider = settings.provider;
+  const keyPage = KEY_PAGES[provider];
+
+  return (
+    <>
+      {provider === 'mymemory' ? (
+        <>
+          <Field label="Your email (optional)">
+            <TextField
+              type="email"
+              value={settings.mymemoryEmail}
+              onCommit={(mymemoryEmail) => patch({ mymemoryEmail })}
+              placeholder="raises the daily limit"
+            />
+          </Field>
+          <p className="text-xs opacity-60">
+            Free for about 5,000 characters a day. Adding an email raises that to 50,000; it is sent
+            to MyMemory only.
+          </p>
+        </>
+      ) : null}
+
+      {provider === 'libretranslate' ? (
+        <Field label="Server">
+          <TextField
+            type="url"
+            value={settings.libretranslateEndpoint}
+            onCommit={(libretranslateEndpoint) => patch({ libretranslateEndpoint })}
+            placeholder="https://libretranslate.com"
+          />
+        </Field>
+      ) : null}
+
+      {provider === 'llm' ? (
+        <>
+          <Field label="Endpoint">
+            <TextField
+              type="url"
+              value={settings.llmEndpoint}
+              onCommit={(llmEndpoint) => patch({ llmEndpoint })}
+              placeholder="https://api.openai.com/v1"
+            />
+          </Field>
+          <Field label="Model">
+            <TextField
+              value={settings.llmModel}
+              onCommit={(llmModel) => patch({ llmModel })}
+              placeholder="e.g. gpt-4o-mini"
+            />
+          </Field>
+        </>
+      ) : null}
+
+      {provider !== 'mymemory' ? <ProviderKeyField provider={provider} /> : null}
+
+      <div className="flex items-center gap-3 text-xs">
+        <TestButton provider={provider} />
+        {keyPage ? (
+          <button
+            type="button"
+            className="underline opacity-70"
+            onClick={() => void openExternal(keyPage.url).catch(() => undefined)}
+          >
+            {keyPage.label}
+          </button>
+        ) : null}
+      </div>
+    </>
   );
 }
 
@@ -269,10 +463,8 @@ function ProviderKeyField({ provider }: { provider: ProviderId }) {
       .catch(() => setIsSet(false));
   }, [provider]);
 
-  if (provider === 'libretranslate') return null;
-
   const save = () => {
-    if (draft === '') return;
+    if (draft.trim() === '') return;
     setProviderKey(provider, draft)
       .then(() => {
         setIsSet(true);
@@ -282,32 +474,71 @@ function ProviderKeyField({ provider }: { provider: ProviderId }) {
       .catch((thrown: unknown) => setStatus(toAppError(thrown).message));
   };
 
+  const optional = provider === 'libretranslate' || provider === 'llm';
+
   return (
     <div className="flex flex-col gap-1">
-      <Field label="API key">
+      <Field label={optional ? 'API key (if needed)' : 'API key'}>
         <input
           type="password"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={save}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+          }}
           className={inputClass}
-          placeholder={isSet ? '•••••••• (saved)' : 'Paste your key'}
+          placeholder={isSet ? '•••••••• saved' : 'Paste your key'}
+          autoComplete="off"
         />
       </Field>
-      <div className="flex items-center gap-2 text-xs">
+      {isSet ? (
         <button
           type="button"
+          className="self-end text-xs underline opacity-60"
           onClick={() =>
-            testProvider(provider)
-              .then((health) => setStatus(health.message))
+            setProviderKey(provider, '')
+              .then(() => {
+                setIsSet(false);
+                setStatus('Key removed.');
+              })
               .catch((thrown: unknown) => setStatus(toAppError(thrown).message))
           }
-          className="rounded bg-black/10 px-2 py-0.5 hover:bg-black/20 dark:bg-white/10 dark:hover:bg-white/20"
         >
-          Test connection
+          Remove saved key
         </button>
-        {status ? <span className="opacity-70">{status}</span> : null}
-      </div>
+      ) : null}
+      {status ? <p className="text-xs opacity-70">{status}</p> : null}
     </div>
+  );
+}
+
+/** FR-63: a real round trip with a fixed sample — never screen content. */
+function TestButton({ provider }: { provider: ProviderId }) {
+  const [state, setState] = useState<{ ok: boolean; message: string } | 'testing' | null>(null);
+  useEffect(() => setState(null), [provider]);
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={state === 'testing'}
+        onClick={() => {
+          setState('testing');
+          testProvider(provider)
+            .then(setState)
+            .catch((thrown: unknown) =>
+              setState({ ok: false, message: toAppError(thrown).message }),
+            );
+        }}
+        className="rounded bg-black/10 px-2 py-0.5 hover:bg-black/20 disabled:opacity-50 dark:bg-white/10 dark:hover:bg-white/20"
+      >
+        Test connection
+      </button>
+      {state === 'testing' ? <span className="opacity-60">Testing…</span> : null}
+      {state && state !== 'testing' ? (
+        <span className={state.ok ? 'text-emerald-600' : 'text-amber-600'}>{state.message}</span>
+      ) : null}
+    </>
   );
 }

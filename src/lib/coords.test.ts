@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  physicalToCssLength,
   clampRectToBounds,
   cssToPhysicalPoint,
   cssToPhysicalRect,
@@ -120,6 +121,18 @@ describe('round-trip across a grid of scale factors and origins', () => {
       });
     }
   }
+});
+
+describe('physicalToCssLength', () => {
+  it('divides by the scale factor and ignores the origin', () => {
+    const view = { virtualBounds: { x: -1920, y: -200, w: 4480, h: 1640 }, scaleFactor: 1.5 };
+    expect(physicalToCssLength(36, view)).toBe(24);
+  });
+
+  it('rejects a nonsense scale factor', () => {
+    const view = { virtualBounds: { x: 0, y: 0, w: 1, h: 1 }, scaleFactor: 0 };
+    expect(() => physicalToCssLength(10, view)).toThrow(RangeError);
+  });
 });
 
 describe('rectFromCorners', () => {
