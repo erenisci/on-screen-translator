@@ -10,9 +10,7 @@ updated: 2026-11-16
 > **Purpose.** Where everything lives and why, so new code lands in the right place without asking.
 > **Related.** [../architecture/overview.md](../architecture/overview.md) · [coding-standards.md](coding-standards.md) · [naming-conventions.md](naming-conventions.md)
 
-> **Status:** both halves exist and build. Lines marked `[planned]` are the target shape for the milestones that
-> haven't landed yet — today that is `translate/`, `secrets.rs` and `autostart.rs`
-> ([M3–M5](../project/roadmap.md)).
+> **Status:** both halves exist, build, and run end to end. Nothing below is planned-only.
 
 ## Layout
 
@@ -51,21 +49,26 @@ on-screen-translator/
 │  │  │  ├─ monitors.rs          #   Topology, virtual bounds, per-monitor DPI  [WINDOWS]
 │  │  │  ├─ grab.rs              #   The single virtual-desktop frame grab      [WINDOWS]
 │  │  │  └─ geometry.rs          #   Rect math, crop. Pure — heavily tested.
-│  │  ├─ preprocess.rs           #   Upscale, grayscale, contrast, threshold
+│  │  ├─ preprocess.rs           #   Upscale, grayscale, contrast (no threshold — TD-11)
 │  │  ├─ ocr/
 │  │  │  ├─ mod.rs               #   `OcrEngine` trait + line assembly
 │  │  │  ├─ windows_ocr.rs       #   Windows.Media.Ocr implementation           [WINDOWS]
 │  │  │  └─ assemble.rs          #   Lines → blocks → segments. Pure, tested.
-│  │  ├─ translate/              #   [planned — M3]
-│  │  │  ├─ mod.rs               #   `TranslationProvider` trait + batching
+│  │  ├─ translate/              #   THE only network module (ADR-0006)
+│  │  │  ├─ mod.rs               #   `TranslationProvider` trait, blocks, translate_input
+│  │  │  ├─ batch.rs             #   Packing under per-request limits. Pure, tested.
+│  │  │  ├─ lang.rs              #   Tag normalization, offline detection (ADR-0007)
+│  │  │  ├─ http.rs              #   `Transport` (ureq + SChannel) and a test Recorder
+│  │  │  ├─ mymemory.rs          #   Keyless default
 │  │  │  ├─ libretranslate.rs
 │  │  │  ├─ deepl.rs
 │  │  │  ├─ google.rs
 │  │  │  └─ llm.rs               #   Any OpenAI-compatible endpoint
 │  │  ├─ pipeline.rs             #   crop → preprocess → ocr → translate; cancellation, timings
 │  │  ├─ settings.rs             #   JSON load/save, defaults, migration, corrupt recovery
-│  │  ├─ secrets.rs              #   [planned — M3] Credential Manager. The ONLY module touching keys. [WINDOWS]
-│  │  ├─ autostart.rs            #   [planned — M5] HKCU run entry              [WINDOWS]
+│  │  ├─ secrets.rs              #   Credential Manager. The ONLY module touching keys. [WINDOWS]
+│  │  ├─ autostart.rs            #   HKCU Run value, stale-path repair          [WINDOWS]
+│  │  ├─ desktop.rs              #   Clipboard and ShellExecute (allowlisted)   [WINDOWS]
 │  │  ├─ protocol.rs             #   otr:// frame handler
 │  │  ├─ ipc.rs                  #   Tauri commands + events — the api.md contract
 │  │  ├─ error.rs                #   AppError, ErrorCode, user-facing messages

@@ -77,11 +77,20 @@ There is no account, no session, no server, and no multi-user model. The only cr
 
 **One egress point:** `src-tauri/src/translate/`. Nothing else in the app opens a socket.
 
-- TLS required; no plaintext HTTP, no certificate-validation bypass, ever.
+- TLS required; no plaintext HTTP, no certificate-validation bypass, ever. The one exception is `http://` to
+  `localhost` / `127.0.0.1` / `[::1]`, for a local model or a LibreTranslate server on the same machine — traffic that
+  never leaves it (`settings::is_allowed_endpoint`).
 - Requests carry extracted text and the user's key — nothing else. No machine identifier, no version ping, no
   usage counter.
 - Requests happen **only** on a user-initiated capture or an explicit "test connection".
-- A custom LLM endpoint URL is user-supplied and therefore user-trusted, but must still be `https://`.
+- A custom LLM or LibreTranslate endpoint is user-supplied and therefore user-trusted, but must still pass the rule
+  above.
+- **MyMemory is a GET API**, so captured text travels in the URL query string. Nothing on our side logs URLs:
+  `HttpRequest`'s `Debug` prints method and host only, and transport errors carry an error kind — both tested.
+- The optional MyMemory email is sent to MyMemory only, as `de=`, and is stored in `settings.json` (it is not a
+  secret, but it is personal; it never reaches a log).
+- `open_external` opens only allowlisted URL prefixes (`EXTERNAL_ALLOWLIST` in `ipc.rs`), checked as whole
+  prefixes so `https://www.deepl.com.evil.example` does not pass.
 
 This single-module design is what makes G1–G3 auditable: a reviewer reads one directory to verify what the app
 sends. Adding a network call anywhere else defeats the entire privacy claim, which is why it's an

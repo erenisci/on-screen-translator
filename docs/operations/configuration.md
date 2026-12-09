@@ -55,9 +55,11 @@ hardcoded default. The app is correct for the user before they open Settings
   "resultDisplayMode": "both",     // "overlay" | "panel" | "both"
 
   // Translation
-  "provider": "libretranslate",    // "libretranslate" | "deepl" | "google" | "llm"
-  "llmEndpoint": null,             // https:// only, when provider === "llm"
+  "provider": "mymemory",          // "mymemory" | "libretranslate" | "deepl" | "google" | "llm"
+  "llmEndpoint": null,             // https://, or http:// to localhost only
   "llmModel": null,
+  "libretranslateEndpoint": null,  // a self-hosted server; same URL rule
+  "mymemoryEmail": null,           // optional; raises MyMemory's daily allowance 5k → 50k chars
 
   // General
   "startWithWindows": false,       // asked once on first run, defaults off
@@ -80,7 +82,7 @@ file has found a bug.
 | `sourceLanguage`    | `null` (auto)               | The user shouldn't have to know what they're looking at           |
 | `hotkey`            | `Ctrl+Shift+T`              | "T" for translate; rare enough to avoid common conflicts          |
 | `resultDisplayMode` | `both`                      | Shows the headline feature and the copyable text on first capture |
-| `provider`          | `libretranslate`            | The only keyless option — required for zero-config first run      |
+| `provider`          | `mymemory`                  | Keyless, required for zero-config first run ([ADR-0006](../architecture/adr/0006-mymemory-keyless-default-and-block-batching.md)) |
 | `startWithWindows`  | `false`                     | Opt-in. An app that adds itself to startup uninvited is rude      |
 | `theme`             | `system`                    | Match the OS                                                      |
 | `logLevel`          | `info`                      | Useful for support, never contains captured content               |

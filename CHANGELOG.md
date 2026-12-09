@@ -39,6 +39,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 - Six fixture tests against the real OCR engine. The fixtures are rendered with GDI at test time rather than
   committed as images, so bounding-box assertions check against measured ink
   ([ADR-0005](docs/architecture/adr/0005-ocr-test-fixtures-are-rendered.md)).
+- **Translation (M3).** `TranslationProvider` with five providers — MyMemory (keyless default), LibreTranslate,
+  DeepL, Google, and any OpenAI-compatible endpoint — behind one `Transport`, so every provider is tested against
+  recorded responses with no network. Paragraph-level packing under each provider's limits
+  ([ADR-0006](docs/architecture/adr/0006-mymemory-keyless-default-and-block-batching.md)).
+- Source language detected from the recognized text, offline, with a re-read by the matching OCR recognizer when
+  one is installed ([ADR-0007](docs/architecture/adr/0007-source-language-from-the-text.md)).
+- API keys in Windows Credential Manager (`secrets.rs`); the webview can set, test and remove a key but never read one.
+- **The result (M4).** Translations drawn over the original text as opaque boxes in the background colour sampled
+  from the frozen frame; a panel beside the selection with copy buttons and re-translation into any language
+  without re-reading.
+- **Settings (M5).** A "How to use" card, language pickers with native names, a key-recording shortcut field,
+  per-provider fields, Test connection, Start with Windows (registry `Run` value, repaired if the exe moved),
+  light/dark/system theme. First run opens Settings once.
+- Tray menu: "Open log folder", which error messages had been pointing to.
+- Live tests against the real MyMemory service (`tests/translate_live.rs`, `#[ignore]`d).
 
 ### Changed
 
@@ -55,7 +70,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 - OCR fixtures are rendered at test time instead of committed as PNGs, so `src-tauri/fixtures/` is not created
   ([ADR-0005](docs/architecture/adr/0005-ocr-test-fixtures-are-rendered.md)).
 
+- The keyless default is MyMemory: the public LibreTranslate instance stopped accepting keyless requests.
+  Settings written by an earlier build that relied on it are migrated (schema v2).
+- The unit of translation is the paragraph, not the OCR line.
+- Slow commands (`translate_region`, `recognize_region`, `retranslate`, `test_provider`) run off the main thread,
+  so windows stay responsive during a request.
+- Running the app a second time opens Settings instead of doing nothing visible.
+- Release builds unwind on panic instead of aborting, so a bug fails one capture rather than the process.
+- The working set is trimmed when the last window closes; idle memory returns to its pre-capture level.
+
 ### Fixed
+
+- An English dialog on a Turkish Windows was reported as Turkish (the recognizer's language) and would have been
+  skipped as "already in your language".
+- Light text in a wide dark selection was destroyed by the adaptive threshold ("wemihg: lYdj:r"). The threshold
+  rung is removed ([TD-11](docs/project/tech-debt.md)).
+- A panel left open from the previous capture stayed hidden under the next capture's overlay.
+- A second tray icon: the tray was declared both in `tauri.conf.json` and in code.
+- The Settings window's lower sections were unreachable on a short window.
+- An arithmetic overflow when sampling a white background crashed the capture.
 
 - `clampRectToBounds` now collapses both dimensions when rects overlap on only one axis. It previously returned
   the surviving axis's size, which a caller could read as a real intersection.

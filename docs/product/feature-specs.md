@@ -135,7 +135,8 @@ updated: 2026-11-16
 2. **Pre-process**, in this order, to lift accuracy on small UI text (FR-31):
    - upscale ×2–×3 (Lanczos) when the estimated text height is under ~20 px,
    - convert to grayscale,
-   - normalize contrast; apply adaptive thresholding when contrast is low.
+   - normalize contrast, unless the region already spans the range or is nearly flat. (Adaptive thresholding was
+     planned here and removed: it destroyed sparse light-on-dark text — [TD-11](../project/tech-debt.md).)
    Pre-processing is skipped when the region is already large and high-contrast — it costs time and can hurt.
 3. **Recognize** via the engine, returning per line: `text`, `bbox` (frame coordinates), and `confidence` when the
    engine reports one (FR-32). The Windows engine reports none, so v1 lines carry `null` (TD-09).
