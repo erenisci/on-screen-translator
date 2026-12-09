@@ -39,14 +39,18 @@ add a Tesseract implementation in M8 as an opt-in download rather than a bundled
 
 ### TD-02 — Keyless default provider is unreliable
 
-**What.** The zero-config path depends on a public LibreTranslate instance.
+**What.** The zero-config path depends on MyMemory's free tier
+([ADR-0006](../architecture/adr/0006-mymemory-keyless-default-and-block-batching.md)). The public LibreTranslate
+instance the plan relied on stopped serving keyless requests before M3 shipped — exactly the failure this item
+predicted.
 **Why it exists.** [NFR-U1](../product/requirements-nfr.md#usability) demands install → hotkey → translation with no
 key and no account, and we have [zero server budget](../product/requirements-nfr.md#constraints).
 **Cost.** Public instances rate-limit hard and disappear without notice. A first-run user could hit a failure on
 their very first capture — the worst possible moment.
-**Remediation.** Open question [PRD Q1](../product/prd.md#open-questions). Options: pick a provider during first run,
-ship a curated fallback list, or accept the failure with a very good error message. Decide before M3 ships.
-**Status.** Open — decision needed by M3.
+**Remediation.** Decided for v1: MyMemory as the default, an optional email that raises its allowance to 50k
+characters a day, a quota error that says exactly that, and four other providers one setting away.
+`tests/translate_live.rs` checks the real service before each release.
+**Status.** Narrowed, still open — MyMemory owes us nothing either.
 
 ---
 
@@ -95,9 +99,10 @@ Measure before optimizing.
 for the latency budget; per-line requests would be 10–30× the round trips.
 **Cost.** A provider that merges, splits, or reorders segments breaks the line alignment. We fall back to panel-only
 display for that capture ([F7](../product/feature-specs.md)), which silently degrades the headline feature.
-**Remediation.** Per-provider segment-integrity tests with a fake provider that misbehaves; consider a
-delimiter-free structured request (JSON array) for providers that support it.
-**Status.** Accepted with a fallback; test coverage required in M6.
+**Remediation.** Done in M3: the unit is the paragraph, not the line, which makes merges rare; DeepL, Google and
+LibreTranslate take arrays; the LLM provider asks for a JSON array; a fake provider that merges segments proves the
+panel fallback.
+**Status.** Mitigated. Still true for MyMemory, which takes one `\n`-joined string.
 
 ---
 
@@ -177,7 +182,16 @@ existing test asserts only "never worse", which is all the current evidence supp
 the same measurement: the threshold step preserves polarity, so a dark-theme crop stays light-on-dark. Inverting
 when the background is dark is the obvious thing to try if dark-mode accuracy turns out to be worse — the
 monospace-on-dark fixture passes, so there is no evidence it is, yet.
-**Status.** Open — the measurement to make before the M6 performance pass, not a shortcut taken deliberately.
+
+**Update 2026-12-08 — the threshold rung is gone.** The first real end-to-end run produced the evidence this item
+was waiting for, in the other direction: one line of light text in a wide, mostly empty dark selection came back as
+"wemihg: lYdj:r Iş—şiönı". The p02–p98 spread measures *sparse* text as *low-contrast* text, so the threshold fired
+on exactly the wrong input. The adaptive threshold is no longer applied; contrast normalization is skipped for a
+nearly flat region as well. A fixture reproducing the failure
+(`a_single_light_line_in_a_wide_dark_selection_is_recognized`) fails on the old ladder ("waming", "fve") and passes
+on the new one.
+**Status.** Partly resolved — the harmful rung is removed with a regression test; whether upscaling and
+normalization *gain* anything is still unmeasured.
 
 ---
 
@@ -212,3 +226,26 @@ as the price of the two-language split.
 **Remediation.** Wire `ts-rs` to emit `types.gen.ts`, delete the hand-authored file, and add the CI drift check
 from [ci-cd.md](../operations/ci-cd.md) so a mismatch fails the build.
 **Status.** Open — do it before M3 adds the translation half of the contract, not after.
+
+---
+
+### TD-14 — The default hotkey collides with "reopen closed tab"
+
+**What.** `Ctrl+Shift+T` is the browsers' "reopen closed tab". While the app runs, it wins.
+**Why it exists.** Chosen on paper as "T for translate, rare enough"; it is not rare in a browser.
+**Cost.** Someone who uses that browser shortcut loses it without being told why.
+**Remediation.** Settings records any combination with one keypress, and shows the hotkey in its "How to use" card.
+Consider a less common default (e.g. `Ctrl+Alt+T` is a terminal on some setups; `Win+Shift+T` is free) before
+v0.1.0.
+**Status.** Open.
+
+---
+
+### TD-15 — The interface is English only
+
+**What.** Every label, message and error in the UI is English. Language *names* are shown natively ("Türkçe").
+**Why it exists.** Localization was out of scope for v1.
+**Cost.** The people this tool is for are, by definition, reading a language they don't speak — the UI may be one.
+**Remediation.** Extract strings into a message table on the frontend and keep `AppError.message` keys rather than
+English sentences; ship Turkish first.
+**Status.** Open — next after v0.1.0.

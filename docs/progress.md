@@ -2,7 +2,7 @@
 title: Progress
 discipline: project
 status: active
-updated: 2026-11-16
+updated: 2026-12-08
 ---
 
 # Progress
@@ -12,63 +12,67 @@ updated: 2026-11-16
 
 ## Current Status
 
-**Stage:** the pipeline reads. Hotkey → frozen frame → drag → crop → pre-process → recognized text, all working.
-**Version:** 0.1.0 (unreleased)
-**Active milestone:** M3 — translation. M2 is done; M1 is code complete but **not** done per its DoD.
+**Stage:** usable. Install → hotkey → drag → read the translation over the original text, with no account and no
+key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
+**Version:** 0.1.0 (unreleased — the installer exists, nothing is published)
+**Active milestone:** M6/M7 — hardening and release. M2–M5 are done; M1 is verified on two monitors at 100% but
+**not** on mixed DPI.
 
-173 tests pass (66 TypeScript, 107 Rust — six of them against the real OCR engine); `tsc`, ESLint, Prettier,
-`cargo fmt` and `cargo clippy -D warnings` are all clean.
+300 tests pass: 97 TypeScript, 188 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
+`#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
 
-**M1 is still not "done".** Its definition of done requires a box drawn on a 150%-scaled monitor to produce a crop
-containing exactly what was inside it, verified on real mixed-DPI hardware. That has not happened. Every
-coordinate claim rests on unit tests, fixture tests at a synthetic negative origin, and a single-monitor run —
-which is not the same thing as a second screen.
+## Verified on the real app (2026-12-08)
 
-## In Progress
+Driven by `scripts/e2e-smoke.ps1` on a two-monitor desktop (both 100%), Turkish Windows, OCR languages en-US + tr.
 
-**M3 — translation.** Not started. The OCR result is already cached on the session for it
-([FR-54](product/requirements-functional.md#results)), and `translate_region` runs recognition for real before
-returning a typed "not implemented" naming the milestone.
+| Check                                                    | Result                                                        |
+| -------------------------------------------------------- | ------------------------------------------------------------- |
+| Overlay renders the frozen frame 1:1; drag; `Esc`        | Pass                                                          |
+| Crop on the primary and on the secondary monitor         | Pass — logged crop rect equals the drag rect on both           |
+| English dialog on Turkish Windows → Turkish              | Pass — detected `en`, re-read with the English recognizer      |
+| Translation over the original, light and dark windows    | Pass — opaque box in the sampled background colour             |
+| Panel: Copy (checked with `Get-Clipboard`), re-translate to German, close | Pass                                         |
+| Second capture while the panel is open                   | Pass, after a fix — the panel used to stay under the overlay   |
+| Network cut (dead proxy)                                 | Pass — "Couldn't reach MyMemory", source text stays copyable  |
+| Settings: Test connection, Start with Windows on/off     | Pass — real request; `Run` value written and removed           |
+| Second launch                                            | Pass — one process, Settings opens                             |
+| Release build, same E2E run                              | Pass                                                          |
 
-**M1 — the verification that closes it.**
-
-| Part                                                        | State                                                      |
-| ----------------------------------------------------------- | ------------------------------------------------------------ |
-| Coordinate model — `coords.ts` + `geometry.rs`               | **Done** — tested on both sides of the IPC boundary          |
-| Tray icon, menu, single instance, clean quit                 | **Done** — single-instance verified by running two copies    |
-| Global hotkey registration + live rebinding                  | **Done** — registration verified; rebinding untested by hand |
-| Virtual-desktop capture (GDI `BitBlt`) + crop                | **Done** — one real capture, buffer geometry exactly right   |
-| `otr://frame` protocol handler                               | **Written, never served a byte**                             |
-| Overlay window (scrim, drag selection, size readout, `Esc`)  | **Written, never seen rendering**                            |
-| Settings persistence + OS language detection                 | **Done** — `tr` auto-detected from Windows with no config    |
-| In-place result layer, panel, settings UI                    | Written ahead of M4/M5; waiting on translation               |
-| **Mixed-DPI multi-monitor verification**                     | **Not started — this is what gates M1**                      |
+**Not verified:** a 150%-scaled monitor; a reboot with autostart on; install on a clean machine; DeepL, Google and
+LLM providers with real keys (recorded responses only); the MSI and NSIS installers themselves.
 
 ## Measured
 
-Against [the budgets](product/requirements-nfr.md#performance). All debug builds on a single 1920×1080 display.
+Release build unless noted, 1920×1080 primary.
 
-| Metric                            | Measured              | Budget          | Verdict                           |
-| --------------------------------- | --------------------- | --------------- | ----------------------------------- |
-| Idle working set                  | 21.3 MB               | ≤ 30 MB         | **Pass** (and it's a debug build)   |
-| Idle private memory               | 6.4 MB                | —               | —                                   |
-| Idle CPU over 20 s                | ~0.4%                 | ~0%             | **Pass**                            |
-| Virtual-desktop grab              | **183 ms**            | part of 250 ms  | **At risk** — see below             |
-| Frame buffer size                 | 8,294,400 B           | 1920×1080×4     | Exactly right                       |
-| Pre-process (crops 300–520 px wide) | 2–22 ms             | part of 200 ms  | **Pass**                            |
-| OCR (same crops)                  | 6–10 ms               | part of 200 ms  | **Pass**, with room to spare        |
+| Metric                                | Measured          | Budget         | Verdict                         |
+| ------------------------------------- | ----------------- | -------------- | ------------------------------- |
+| Idle working set (before any capture) | 17.9 MB           | ≤ 30 MB        | **Pass**                        |
+| Idle private memory                   | 6.3 MB            | —              | —                               |
+| Idle CPU over 10 s                    | 0 ms              | ~0%            | **Pass**                        |
+| Working set with the panel open       | 39.7 MB           | —              | Trimmed when the last window closes |
+| OCR (900×300 crop)                    | 37–40 ms          | part of 200 ms | **Pass**                        |
+| MyMemory round trip                   | 0.84–0.85 s       | network        | —                               |
+| Installer (NSIS / MSI)                | 2.1 MB / 3.1 MB   | —              | —                               |
 
-**The grab is still the concern.** NFR-P1 allows 250 ms for the entire hotkey→overlay-visible path, and 183 ms of
-that went to the GDI capture alone on a single 1080p screen. It scales with pixel count, so a dual-4K desktop would
-miss the budget outright. A release build will help; whether that is enough needs measuring on a large desktop
-before M6. The OCR half's headroom is where some of that overrun may have to come from.
+The grab on a large desktop ([TD-12](project/tech-debt.md)) is still unmeasured in a release build.
 
-**What the OCR numbers do not cover:** a region near the 800×400 ceiling NFR-P3 budgets for, and a release build.
+## In Progress
+
+**M6 — hardening.** Budgets above are met on this machine. Open: large-desktop grab, display-topology changes, the
+full [QA checklist](quality/qa-checklist.md).
+**M7 — release.** The installer is built and works; it has not been tried on a clean machine or published.
 
 ## Done (recent)
 
 | Date       | What                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------------- |
+| 2026-12-08 | **M3 — translation.** Five providers, MyMemory keyless default, Credential Manager ([ADR-0006](architecture/adr/0006-mymemory-keyless-default-and-block-batching.md)) |
+| 2026-12-08 | Source language from the text, re-read with the matching recognizer ([ADR-0007](architecture/adr/0007-source-language-from-the-text.md)) |
+| 2026-12-08 | **M4 — the result.** In-place boxes in the sampled background colour; panel with copy and re-translate |
+| 2026-12-08 | **M5 — settings.** How-to card, shortcut recording, providers, Test connection, autostart, theme, first run |
+| 2026-12-08 | Fixed: adaptive threshold destroyed sparse light-on-dark text (TD-11); panel hidden under the next overlay; duplicate tray icon |
+| 2026-12-08 | First end-to-end runs on real hardware, debug and release |
 | 2026-11-16 | **M2 — OCR.** Pre-processing ladder, `OcrEngine` trait, `Windows.Media.Ocr`, line assembly       |
 | 2026-11-16 | Six fixture tests against the real engine, with boxes asserted against measured ink ([ADR-0005](architecture/adr/0005-ocr-test-fixtures-are-rendered.md)) |
 | 2026-11-16 | `recognize_region` added to the IPC contract; `confidence` is nullable across it (TD-09)        |
@@ -82,26 +86,16 @@ before M6. The OCR half's headroom is where some of that overrun may have to com
 
 ## Blocked
 
-Nothing is blocked. Three decisions are open; none of them blocks M3 starting:
-
-- **[PRD Q1](product/prd.md#open-questions)** — which keyless provider ships as the zero-config default. Needed by
-  M3, and it is the one that can derail it.
-- **[PRD Q2](product/prd.md#open-questions)** — code signing vs. SmartScreen friction. Needed by M7/M8.
-- **[TD-11](project/tech-debt.md)** — whether the pre-processing ladder earns its 13–22 ms. Needs a harder fixture
-  before M6.
+Nothing is blocked. Open decisions: [PRD Q2](product/prd.md#open-questions) (code signing vs. SmartScreen) and the
+default hotkey ([TD-14](project/tech-debt.md)).
 
 ## Next Up
 
-1. **Close M1.** Run the app, press the hotkey, confirm the overlay renders the frozen frame at 1:1 and the
-   scrim/drag/`Esc` behave. Then repeat **on a multi-monitor mixed-DPI setup** and check the crop lands exactly
-   where the box was drawn. Nothing else counts ([DoD](project/definition-of-done.md)). Recognition now gives this
-   a sharper check than eyeballing a crop: select text on the 150% monitor and see whether the right words come
-   back positioned over the right lines.
-2. **M3 — translation.** The `TranslationProvider` trait, batched single-request translation with segment
-   reconstruction, typed provider errors, and Credential Manager for keys. Decide [PRD Q1](product/prd.md#open-questions) first.
-3. **Measure the grab on a large desktop** in a release build, against the 250 ms budget.
-4. **Wire `ts-rs`** so `types.ts` becomes generated and the CI drift check from
-   [operations/ci-cd.md](operations/ci-cd.md) can catch IPC divergence. The contract grew again this milestone,
-   by hand, on both sides.
+1. **Mixed-DPI check** — select text on a 150%-scaled monitor and confirm the translation lands on it. This is the
+   last part of M1's "done when".
+2. **Install on a clean machine** from the NSIS installer, through SmartScreen, and run one capture.
+3. **Default hotkey** — decide whether to move off `Ctrl+Shift+T` ([TD-14](project/tech-debt.md)).
+4. **Turkish UI** ([TD-15](project/tech-debt.md)).
+5. **Publish v0.1.0** on GitHub Releases (M7) and wire `ts-rs` (TD-13).
 
 See [project/roadmap.md](project/roadmap.md) for the full milestone sequence.

@@ -9,17 +9,38 @@ original text**, where the words actually were, without leaving the capture over
 Built for anyone who reads a language they don't speak on screen: game UIs, installers, error dialogs, scanned PDFs,
 subtitles, screenshots, remote desktop sessions — all the text you can't select and can't paste into a translator.
 
-> ### ⚠️ Not usable yet
->
-> **There is no release to download.** The architecture and documentation are complete and the frontend is built
-> and tested, but the Rust core — tray, hotkey, screen capture, OCR, translation — is not implemented yet, so the
-> app does not run end to end.
->
-> Current state: [docs/progress.md](docs/progress.md) · Plan: [docs/project/roadmap.md](docs/project/roadmap.md)
+## Install
 
-## Planned features
+1. Download **`on-screen-translator_x.y.z_x64-setup.exe`** from the
+   [Releases page](https://github.com/erenisci/on-screen-translator/releases) (about 2 MB).
+2. Run it. Windows will probably show **"Windows protected your PC"** — the app is not code-signed yet, because a
+   certificate costs money every year and this project has no revenue
+   ([TD-03](docs/project/tech-debt.md)). Click **More info → Run anyway**. The installer needs no admin rights.
+3. The Settings window opens once, with your Windows language already chosen as the target. Close it — the app
+   keeps running in the tray (click **^** next to the clock if you don't see the icon).
 
-What v1 is being built to do. None of it works yet — see the notice above.
+That's it. No account, no key.
+
+## Use
+
+1. Press **`Ctrl+Shift+T`** anywhere (or click the tray icon). The screen freezes.
+2. Drag a box around the text you want to read.
+3. The translation appears **on top of the original text**, plus a small panel beside it with **Copy** buttons and a
+   **Translate to** menu. Drag another box to translate something else; press **`Esc`** to finish.
+
+**If something doesn't work**
+
+| You see                                       | Do this                                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| "Windows can't read …" / missing language     | Settings → **Add a language** → install the language with its optical character recognition feature |
+| "Today's free translation allowance is used up" | Settings → Translation → type your email (raises the free limit tenfold) or pick another service |
+| "Couldn't reach MyMemory"                     | Check the internet connection; the recognized text is still in the panel to copy            |
+| Ctrl+Shift+T reopens a browser tab instead    | Settings → Shortcut → click the box and press another combination                           |
+| Nothing seems to happen when you run it again | It's already running — running it again opens Settings                                      |
+
+Logs (timings and sizes only, never your text) are under **tray menu → Open log folder**.
+
+## Features
 
 - **One-keypress capture** — a global hotkey freezes the screen; drag to select, just like Lightshot
 - **Read it where it was** — the translation is drawn over the original text blocks, not dumped into a text box
@@ -27,8 +48,11 @@ What v1 is being built to do. None of it works yet — see the notice above.
 - **Your language** — the target language defaults to your Windows display language; nothing is hardcoded to English
 - **Copyable** — an always-on-top panel with the source text and the translation, each with a copy button
 - **Tray-only** — no taskbar entry, no window to manage. Optionally starts with Windows
-- **Fast and light** — under a second for a paragraph, ~30 MB of RAM while idle, nothing running until you press the key
-- **Multi-monitor and mixed-DPI correct** — a 150%-scaled laptop next to a 100% external monitor works properly
+- **Fast and light** — about a second for a paragraph, ~18 MB of RAM while idle, nothing running until you press the key
+- **Free by default** — translates through [MyMemory](https://mymemory.translated.net/) with no key; switch to DeepL,
+  Google, your own LibreTranslate server, or any OpenAI-compatible endpoint (including a local model) in Settings
+- **Multi-monitor** — the coordinate model is built for mixed DPI; verified on two monitors at 100%, a 150% screen
+  is not yet tested
 
 ## Privacy
 
@@ -47,14 +71,14 @@ These are design commitments, enforced in the architecture rather than promised 
 All network access is confined to one module so you can verify this yourself rather than take our word for it.
 Details: [docs/operations/security.md](docs/operations/security.md).
 
-## How it will work
+## How it works
 
 ```
 hotkey → capture the whole virtual desktop once (the screen freezes)
        → you drag a selection
        → crop from that frame (no re-capture)
        → pre-process → OCR locally (Windows.Media.Ocr)
-       → one batched translation request
+       → detect the language from the text (offline) → one batched translation request
        → draw the result over the original text
 ```
 
@@ -62,8 +86,9 @@ hotkey → capture the whole virtual desktop once (the screen freezes)
 capture, OCR, translation, and secrets; the frontend only draws. Electron was ruled out because a resident Chromium
 costs roughly 8× the idle memory budget for an app that sits idle 99% of the time.
 
-Translation providers are pluggable — **LibreTranslate** (keyless), **DeepL**, **Google Translate**, or any
-**OpenAI-compatible LLM endpoint** — always with your own key. No key ships with the app and there is no backend.
+Translation providers are pluggable — **MyMemory** (keyless default), **DeepL**, **Google Translate**,
+**LibreTranslate** (your own server), or any **OpenAI-compatible LLM endpoint**. Keys are your own, stored in
+Windows Credential Manager. No key ships with the app and there is no backend.
 
 Architecture: [docs/architecture/overview.md](docs/architecture/overview.md) · The four load-bearing decisions and
 their trade-offs: [docs/architecture/adr/](docs/architecture/adr/README.md)
@@ -93,16 +118,16 @@ winget install Microsoft.VisualStudio.2022.BuildTools `
 git clone https://github.com/erenisci/on-screen-translator
 cd on-screen-translator
 npm install
-npm run tauri dev      # not available yet — src-tauri/ is not implemented
+npm run tauri dev      # run from source
+npx tauri build        # installers in src-tauri/target/release/bundle/{nsis,msi}
 ```
 
-What works today:
+Checks:
 
 ```bash
-npm test          # 66 unit tests (coordinate math, text fitting)
-npm run typecheck
-npm run lint
-npm run build     # builds the three windows
+npm test && npm run typecheck && npm run lint      # frontend
+cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
+cargo test --test translate_live -- --ignored      # hits the real MyMemory service
 ```
 
 Full setup and the things that will confuse you in the first hour:

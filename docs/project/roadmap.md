@@ -33,10 +33,11 @@ builds a walking skeleton straight through the riskiest path, and the polish com
 **Done when** — a box drawn on a 150%-scaled monitor produces a crop containing exactly what was inside it, and the
 same holds on a 100% secondary monitor and across the boundary between them.
 
-**Status** — `code complete, not done`. Everything in scope is built and passing; the overlay has never been seen
-rendering, and **nothing has been checked on a multi-monitor mixed-DPI setup**, which is the entire "done when"
-above. Until that happens every coordinate claim in this project is unit-tested, not proven
-([definition-of-done.md](definition-of-done.md)).
+**Status** — `verified on two monitors, not on mixed DPI` (2026-12-08). The overlay renders the frozen frame at
+1:1, and selections on both monitors of a two-monitor desktop (both 100%) crop exactly the drawn box — checked in
+the log against the drag coordinates, and by the recognized text. **A 150%-scaled monitor has still not been
+tested**, which is the "done when" above; the scale-factor half of the coordinate model remains unit-tested, not
+proven ([definition-of-done.md](definition-of-done.md)).
 
 ---
 
@@ -83,7 +84,13 @@ these fixtures, which are rendered rather than captured
 pulling the network still leaves the OCR text on screen and copyable.
 
 **Depends on** — M2.
-**Status** — `not started`
+**Status** — `done` (2026-12-08). Five providers (MyMemory keyless default, LibreTranslate, DeepL, Google, LLM),
+block-level packing, Credential Manager, typed errors. Two decisions changed the plan and are recorded:
+[ADR-0006](../architecture/adr/0006-mymemory-keyless-default-and-block-batching.md) (MyMemory replaces the dead
+public LibreTranslate; the unit is the paragraph; invariant 4 refined for capped providers) and
+[ADR-0007](../architecture/adr/0007-source-language-from-the-text.md) (source language from the text). Verified live:
+translation, autodetect, same-language skip, a >500-char paragraph; with the network cut, the OCR text stays on
+screen and copyable. DeepL, Google and LLM are tested against recorded responses only — no live key was used.
 
 ---
 
@@ -104,7 +111,9 @@ pulling the network still leaves the OCR text on screen and copyable.
 **Done when** — the full loop runs end to end: press, drag, read the translation in place, drag again, copy, `Esc`.
 
 **Depends on** — M3.
-**Status** — `not started`
+**Status** — `done` (2026-12-08). Translations are drawn as opaque boxes in the colour sampled from the frozen
+frame behind each paragraph, sized from its measured line height. Panel beside the selection, copy, re-translate
+into any language without re-reading, `Esc`. All exercised on the real app.
 
 ---
 
@@ -123,7 +132,9 @@ pulling the network still leaves the OCR text on screen and copyable.
 **Done when** — every setting persists, applies without a restart, and survives a reboot.
 
 **Depends on** — M4.
-**Status** — `not started`
+**Status** — `done` (2026-12-08), except "survives a reboot", which has not been tried. First run opens Settings
+with the display language preselected; autostart writes and removes the `Run` value (verified in the registry);
+Test connection makes a real request; launching the app a second time opens Settings.
 
 ---
 
@@ -144,7 +155,9 @@ pulling the network still leaves the OCR text on screen and copyable.
 **Done when** — measured numbers are recorded in this repo and meet the targets, and the QA checklist passes.
 
 **Depends on** — M5.
-**Status** — `not started`
+**Status** — `in progress`. Release build measured: 17.9 MB idle working set, 0 ms CPU over 10 s idle, OCR ~40 ms,
+MyMemory ~0.85 s; memory is handed back when the last window closes. Error taxonomy is wired end to end. Not done:
+a large-desktop grab measurement, display-topology changes, the full QA checklist.
 
 ---
 

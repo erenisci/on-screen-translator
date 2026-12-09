@@ -52,8 +52,10 @@ silently is how this project fails.
 3. **Capture once per session.** The whole virtual desktop is grabbed on hotkey press; every selection is a crop of
    that buffer. Never re-capture. → [ADR-0004](docs/architecture/adr/0004-capture-and-coordinate-model.md)
 
-4. **One outbound request per capture**, carrying text only. Never one request per line.
-   → [ADR-0003](docs/architecture/adr/0003-translation-provider-abstraction.md)
+4. **One outbound request per capture**, carrying text only. Never one request per line or per block. The one
+   exception: a provider with a hard per-request cap (MyMemory, 500 chars) gets as few requests as the cap allows.
+   → [ADR-0003](docs/architecture/adr/0003-translation-provider-abstraction.md),
+   [ADR-0006](docs/architecture/adr/0006-mymemory-keyless-default-and-block-batching.md)
 
 5. **The image never leaves the device. Nothing captured is written to disk or logged.** Not at `trace`, not for
    debugging, not temporarily. → [security.md](docs/operations/security.md), [logging.md](docs/operations/logging.md)
@@ -88,17 +90,17 @@ done.** CI runs on a single 100%-scaled virtual display, so a green build proves
 
 ## Current state
 
-**The pipeline reads.** Hotkey → frozen frame → drag → crop → pre-process → recognized text, with boxes in
-virtual-desktop space. 173 tests pass (66 TS, 107 Rust — six against the real OCR engine) and every linter is
-clean. Measured idle: 21.3 MB / ~0.4% CPU; pre-process 2–22 ms, OCR 6–10 ms.
+**It works end to end and installs.** Hotkey → frozen frame → drag → OCR → language detected from the text →
+MyMemory (keyless) → translation drawn over the original in its own background colour, plus a panel with copy and
+re-translate. Settings, autostart, Credential Manager, first-run flow all done. `npx tauri build` produces a 2.1 MB
+NSIS installer and a 3.1 MB MSI. 300 tests pass (97 TS, 188 Rust unit, 7 against the real OCR engine; 4 live
+MyMemory tests `#[ignore]`d, passing). Release build: 17.9 MB idle, 0% idle CPU, OCR ~40 ms, MyMemory ~0.85 s.
 
-**M2 is done. M1 is not.** Nobody has seen the overlay render, and nothing has been checked on a multi-monitor
-mixed-DPI setup — which its DoD requires. Treat every coordinate claim as unit-tested, not proven.
+**Verified on real hardware:** two monitors, **both at 100%**, Turkish Windows. **Not verified:** a 150%-scaled
+monitor (the M1 "done when"), a reboot with autostart, a clean machine, DeepL/Google/LLM with real keys.
 
-**Three things came out different from the plan in M2**, and the docs now say so rather than the plan: the engine
-reports no confidence (TD-09), it selects a recognizer rather than detecting a language (TD-10), and the
-pre-processing ladder has not been shown to buy any accuracy (TD-11). Details and the measurements are in
-[progress.md](docs/progress.md) and [tech-debt.md](docs/project/tech-debt.md).
+**Next:** mixed-DPI check, a less contested default hotkey (TD-14), Turkish UI (TD-15), publish v0.1.0 (M7). The
+real app is driven end to end by `scripts/e2e-smoke.ps1` (screenshots, read by eye).
 
 Commands: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run tauri dev`,
 and in `src-tauri/`: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt`.

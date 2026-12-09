@@ -123,9 +123,9 @@ Recorded so the gaps are decisions, not oversights:
 
 | Not tested                          | Why                                                                                  |
 | ----------------------------------- | -------------------------------------------------------------------------------------- |
-| E2E GUI automation (WinAppDriver etc.) | Enormous setup and maintenance cost for a solo project; the failures it would catch are the loud ones a manual pass catches in seconds |
+| E2E GUI automation (WinAppDriver etc.) | Enormous setup and maintenance cost for a solo project; the failures it would catch are the loud ones a manual pass catches in seconds. `scripts/e2e-smoke.ps1` is the middle ground: it drives the real app (hotkey, drag, Esc) over a known test window and saves screenshots to read — no assertions, no framework |
 | React component rendering            | Three small windows with shallow trees; snapshot tests here mostly test that CSS didn't change |
-| Real provider APIs in CI             | Needs live keys, costs money, fails for reasons unrelated to our code. Contract-shape tests run against recorded responses instead |
+| Real provider APIs in CI             | Needs live keys, costs money, fails for reasons unrelated to our code. Contract-shape tests run against recorded responses instead; the keyless default is checked by hand before a release with `cargo test --test translate_live -- --ignored` |
 | `Windows.Media.Ocr` itself           | It's the OS. We test our use of it, not it                                            |
 | Screen capture pixel output          | Requires a real display; covered by the manual multi-monitor check                     |
 

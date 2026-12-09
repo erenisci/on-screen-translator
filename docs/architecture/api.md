@@ -63,11 +63,14 @@ interface OcrResult {
   engine: string;                   // which engine produced this, for bug reports
 }
 
+// One translated BLOCK (paragraph), not one OCR line (ADR-0006).
 interface TranslatedLine {
-  bbox: Rect;
+  bbox: Rect;                       // union of the block's lines
   source: string;
   translated: string;
-  confidence: number | null;        // carried from OCR
+  confidence: number | null;        // the least certain line's; null when unknown
+  lineHeight: Px;                   // average source line height — sizes the font
+  background: [number, number, number] | null;  // RGB sampled behind the text
 }
 ```
 
@@ -88,7 +91,7 @@ the user to ignore the marker ([TD-09](../project/tech-debt.md)).
 | `retranslate`       | `{ target: LangTag }`| `TranslateResult`    | Reuses cached OCR text — no re-capture, no re-OCR ([FR-54](../product/requirements-functional.md#results)). |
 | `cancel_capture`    | —                    | `void`               | Tears down the session and drops the frame buffer.                       |
 | `close_overlay`     | —                    | `void`               | Destroys the overlay window; the panel survives.                         |
-| `close_panel`       | —                    | `void`               | Destroys the panel window; the overlay survives.                         |
+| `close_panel`       | —                    | `void`               | Destroys the panel window; the overlay survives. Drops the stored result if no capture is open. |
 | `get_panel_result`  | —                    | `TranslateResult \| null` | The current result, for the panel (see below).                      |
 
 **Why the panel both pulls and listens.** The core emits `otr://result` when a capture completes, but the panel
@@ -106,15 +109,22 @@ interface CaptureFrameInfo {
 }
 
 interface TranslateResult {
-  sourceLang: LangTag;              // detected, or the configured override
+  sourceLang: LangTag;              // the override, detected from the text (ADR-0007), or "auto"
   targetLang: LangTag;
-  lines: TranslatedLine[];
+  lines: TranslatedLine[];          // empty on error, sameLanguage, or !alignmentOk
   fullSource: string;               // paragraph-joined, for the panel and copying
-  fullTranslation: string;
+  fullTranslation: string;          // empty on error
   alignmentOk: boolean;             // false → render panel-only (TD-06)
+  sameLanguage: boolean;            // already in the target language (FR-43)
+  provider: ProviderId;
+  error: AppError | null;           // translation failed; the source above is still valid (invariant 9)
   timings: { ocrMs: number; translateMs: number; totalMs: number };
 }
 ```
+
+**A translation failure is a result, not a rejection.** `translate_region` rejects only when there is no text to
+show (capture, OCR, no text found). A provider failure resolves with `error` set and the OCR text intact, so the
+overlay and panel can keep the source on screen.
 
 `alignmentOk: false` is the contract for the segment-mismatch fallback: the core detected that translated segments
 don't correspond to OCR lines, so the overlay must **not** attempt in-place rendering
@@ -129,7 +139,7 @@ don't correspond to OCR lines, so the overlay must **not** attempt in-place rend
 | `set_provider_key`   | `{ provider, key }`         | `void`               | Writes to Credential Manager. Key is never echoed back.        |
 | `has_provider_key`   | `{ provider }`              | `boolean`            | How the UI shows "key set" without ever reading the key.       |
 | `clear_provider_key` | `{ provider }`              | `void`               | Removes the Credential Manager entry.                          |
-| `test_provider`      | `{ provider }`              | `ProviderHealth`     | Names the specific failure ([FR-63](../product/requirements-functional.md#settings--persistence)). |
+| `test_provider`      | `{ provider }`              | `ProviderHealth`     | Translates a fixed sample ("Good morning") with the saved settings; names the specific failure ([FR-63](../product/requirements-functional.md#settings--persistence)). |
 | `set_hotkey`         | `{ accelerator: string }`   | `HotkeyResult`       | Re-registers live; reports conflicts without losing the old binding. |
 | `set_autostart`      | `{ enabled: boolean }`      | `boolean`            | Returns the state read back from the registry, not the request. |
 | `list_ocr_languages` | —                           | `LangTag[]`          | What this machine can actually recognize right now.            |
@@ -144,7 +154,7 @@ configured without ever having the key in the webview's memory
 | ------------------- | --------------------- | --------- | ---------------------------------------------------------- |
 | `copy_to_clipboard` | `{ text: string }`    | `void`    | Clipboard access stays in the core.                        |
 | `open_settings`     | —                     | `void`    | Creates or focuses the settings window.                    |
-| `open_external`     | `{ url: string }`     | `void`    | Allowlisted URLs only (Windows language settings, docs).   |
+| `open_external`     | `{ url: string }`     | `void`    | Allowlisted prefixes only (`EXTERNAL_ALLOWLIST` in `ipc.rs`: Windows language settings, provider key pages, the repo). |
 | `get_app_info`      | —                     | `AppInfo` | Version, hotkey, degraded-state reasons — for About.       |
 
 ## Events
