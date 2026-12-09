@@ -30,6 +30,17 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tracing-appender = "0.2"
 
+# Translation (ADR-0003, ADR-0006). Blocking HTTP on a worker thread is the
+# whole requirement — one request per capture does not need an async stack.
+# native-tls means SChannel on Windows: the OS trust store, and no bundled TLS
+# implementation in a binary with a 20 MB install budget (NFR-P7).
+ureq = { version = "2", default-features = false, features = ["json", "native-tls"] }
+native-tls = "0.2"
+# Detects the language of the recognized TEXT. The OCR engine only reports the
+# recognizer it used, which on a Turkish Windows is "tr" for English text too
+# (ADR-0007).
+whatlang = "0.16"
+
 [dependencies.windows]
 version = "0.62"
 features = [
@@ -38,6 +49,15 @@ features = [
     "Win32_Graphics_Gdi",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    # Credential Manager (secrets.rs), clipboard and the autostart Run key.
+    "Win32_Security_Credentials",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Registry",
+    # Trimming the working set once the last window closes (NFR-P5).
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
     # WinRT, for Windows.Media.Ocr (ADR-0002). `Globalization` is the WinRT
     # namespace and is NOT the same thing as `Win32_Globalization` above.
     "Win32_System_Com",
@@ -61,5 +81,10 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gd
 opt-level = "s"
 lto = true
 codegen-units = 1
-panic = "abort"
+# NOT "abort". A tray app that aborts on a panic just vanishes: the hotkey
+# stops working and nothing says why (NFR-R6). With unwinding, a panic on a
+# command's worker thread becomes an error in the overlay and the app lives.
+# Found the hard way: an overflow in a colour sample during the first
+# end-to-end runs. Costs a few hundred KB of the 20 MB budget (NFR-P7).
+panic = "unwind"
 strip = true

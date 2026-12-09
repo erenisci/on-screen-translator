@@ -13,6 +13,8 @@ Claude session) should be able to tell whether a decision still holds without re
 | [0003](0003-translation-provider-abstraction.md) | Pluggable translation providers, user keys, batched request | Accepted | 2026-09-10 |
 | [0004](0004-capture-and-coordinate-model.md)     | Capture once into virtual-desktop physical pixels           | Accepted | 2026-09-10 |
 | [0005](0005-ocr-test-fixtures-are-rendered.md)   | OCR test fixtures are rendered, not committed               | Accepted | 2026-11-16 |
+| [0006](0006-mymemory-keyless-default-and-block-batching.md) | MyMemory as the keyless default, and translation by block | Accepted | 2026-12-08 |
+| [0007](0007-source-language-from-the-text.md)    | The source language comes from the text, not the recognizer | Accepted | 2026-12-08 |
 
 ## Conventions
 
