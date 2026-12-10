@@ -83,6 +83,7 @@ pub fn run() {
             ipc::open_settings,
             ipc::open_external,
             ipc::get_app_info,
+            ipc::quit_app,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

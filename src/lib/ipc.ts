@@ -147,6 +147,7 @@ export const copyToClipboard = (text: string) => call<void>('copy_to_clipboard',
 export const openSettings = () => call<void>('open_settings');
 export const openExternal = (url: string) => call<void>('open_external', { url });
 export const getAppInfo = () => call<AppInfo>('get_app_info');
+export const quitApp = () => call<void>('quit_app');
 
 /* --------------------------------------------------------------- events ---- */
 

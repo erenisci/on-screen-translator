@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  getAppInfo,
   getSettings,
   hasProviderKey,
   listOcrLanguages,
   openExternal,
+  quitApp,
   saveSettings,
   setAutostart,
   setHotkey,
@@ -159,11 +161,50 @@ export function SettingsWindow() {
         </Field>
       </Group>
 
-      <p className="text-xs opacity-50">
-        The screen image never leaves this computer. Only the recognized text is sent, and only to
-        the service chosen above.
-      </p>
+      <About />
     </div>
+  );
+}
+
+const REPO_URL = 'https://github.com/erenisci/on-screen-translator';
+
+/** Version, licence, privacy, and the way out — the questions a tray app
+ * with no main window otherwise leaves unanswered. */
+function About() {
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    getAppInfo()
+      .then((info) => setVersion(info.version))
+      .catch(() => undefined);
+  }, []);
+
+  return (
+    <Group title="About">
+      <p className="text-xs leading-relaxed opacity-70">
+        on-screen-translator{version ? ` ${version}` : ''} — free and open source (MIT). No account,
+        no ads, no tracking. The screen image never leaves this computer; only the recognized text
+        is sent, and only to the service chosen above.
+      </p>
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          className="text-xs underline opacity-80"
+          onClick={() => void openExternal(REPO_URL).catch(() => undefined)}
+        >
+          Source code, help and updates
+        </button>
+        <button
+          type="button"
+          className="rounded bg-black/10 px-2 py-0.5 hover:bg-black/20 dark:bg-white/10 dark:hover:bg-white/20"
+          onClick={() => void quitApp().catch(() => undefined)}
+        >
+          Quit the app
+        </button>
+      </div>
+      <p className="text-xs opacity-50">
+        Closing this window keeps the app running in the tray, ready for the shortcut.
+      </p>
+    </Group>
   );
 }
 

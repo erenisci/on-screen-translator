@@ -361,6 +361,12 @@ pub fn open_external(url: String) -> CommandResult<()> {
     crate::desktop::open_url(&url).map_err(AppError::internal)
 }
 
+/// Settings' "Quit" button; the same path as the tray's Quit.
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    crate::tray::quit(&app);
+}
+
 #[tauri::command]
 pub fn get_app_info(app: AppHandle) -> CommandResult<AppInfo> {
     let hotkey = app.state::<HotkeyState>().active();
