@@ -18,7 +18,7 @@ key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
 **Active milestone:** M6/M7 — hardening and release. M2–M5 are done; M1 is verified on two monitors at 100% but
 **not** on mixed DPI.
 
-300 tests pass: 97 TypeScript, 188 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
+303 tests pass: 97 TypeScript, 191 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
 `#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
 
 ## Verified on the real app (2026-12-08)

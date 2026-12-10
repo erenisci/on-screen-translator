@@ -162,6 +162,10 @@ pub fn load() -> Loaded {
 /// Parse and normalize. Invalid individual values fall back per field rather
 /// than discarding the whole file.
 pub fn parse(raw: &str) -> Result<Settings, String> {
+    // Notepad (before Windows 10 1903) and PowerShell 5.1's `-Encoding utf8`
+    // write a byte-order mark. serde_json rejects it, and a rejected file costs
+    // the user every setting, so a BOM is not allowed to count as corruption.
+    let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let mut settings: Settings = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     settings.migrate();
     settings.normalize();
@@ -447,6 +451,17 @@ mod tests {
         assert!(parse("{ this is not json").is_err());
         assert!(parse("").is_err());
         assert!(parse("[]").is_err());
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_not_corruption() {
+        let json = serde_json::to_string(&Settings {
+            result_display_mode: "panel".into(),
+            ..Settings::default()
+        })
+        .unwrap();
+        let parsed = parse(&format!("\u{feff}{json}")).expect("a BOM must parse");
+        assert_eq!(parsed.result_display_mode, "panel");
     }
 
     #[test]

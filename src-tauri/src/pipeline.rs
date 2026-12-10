@@ -211,7 +211,7 @@ pub fn translate_region(
         .with(|s| s.topology.monitors.clone())
         .unwrap_or_default();
     present(app, &settings, &result, selection, &monitors);
-    Ok(result)
+    Ok(for_overlay(&settings, result))
 }
 
 /// Translate the last capture again, into another language (FR-54). No
@@ -267,6 +267,17 @@ fn present(
     let _ = app.emit("otr://result", result);
 }
 
+/// What the overlay draws in place. In "panel only" mode that is nothing:
+/// the overlay renders whatever `lines` it is given, so the setting is
+/// honoured here rather than mirrored in the frontend. The panel's copy (the
+/// stored result) keeps everything.
+fn for_overlay(settings: &Settings, mut result: TranslateResult) -> TranslateResult {
+    if settings.result_display_mode == "panel" {
+        result.lines.clear();
+    }
+    result
+}
+
 /// Shapes only (invariant 5): counts, languages, timings, outcome.
 fn log_result(result: &TranslateResult, recognizer: &str, blocks: usize) {
     info!(
@@ -301,4 +312,50 @@ fn emit_progress(app: &AppHandle, stage: &'static str, started: Instant) {
             elapsed_ms: started.elapsed().as_millis() as u64,
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::capture::Rect;
+    use crate::translate::testing::{Behaviour, FakeProvider};
+    use crate::translate::{translate_input, Block, ProviderId, TranslationInput};
+
+    fn translated() -> TranslateResult {
+        let input = TranslationInput {
+            blocks: vec![Block {
+                text: "Save your changes".into(),
+                bbox: Rect::new(10, 10, 300, 30),
+                confidence: None,
+                line_height: 30,
+                background: None,
+            }],
+            source: Some("en".into()),
+            ocr_ms: 5,
+        };
+        let provider = FakeProvider::new(Behaviour::Echo("tr:"));
+        translate_input(&input, Ok(&provider), ProviderId::MyMemory, "tr")
+    }
+
+    fn mode(value: &str) -> Settings {
+        Settings {
+            result_display_mode: value.into(),
+            ..Settings::default()
+        }
+    }
+
+    #[test]
+    fn panel_only_mode_draws_nothing_in_place() {
+        let result = for_overlay(&mode("panel"), translated());
+        assert!(result.lines.is_empty());
+        // The translation itself is still there, for the panel and copying.
+        assert!(!result.full_translation.is_empty());
+    }
+
+    #[test]
+    fn the_other_modes_draw_in_place() {
+        for value in ["both", "overlay"] {
+            assert_eq!(for_overlay(&mode(value), translated()).lines.len(), 1);
+        }
+    }
 }
