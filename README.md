@@ -1,162 +1,255 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128.png" width="96" alt="on-screen-translator icon" />
+
 # on-screen-translator
 
-**Press a key, drag a box, read it in your language — without leaving what you're doing.**
+**Press a key, drag a box, read it in your language — right where it was.**
 
-A free, open-source Windows tool that lives in your system tray. Trigger it with a hotkey, select any region of your
-screen exactly like Lightshot, and the text inside is recognized and translated — then drawn **back over the
-original text**, where the words actually were, without leaving the capture overlay.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4)
+![Tauri](https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white)
+![Rust](https://img.shields.io/badge/core-Rust-B7410E?logo=rust&logoColor=white)
+![React](https://img.shields.io/badge/UI-React%2019%20%2B%20TypeScript-61DAFB?logo=react&logoColor=black)
 
-Built for anyone who reads a language they don't speak on screen: game UIs, installers, error dialogs, scanned PDFs,
-subtitles, screenshots, remote desktop sessions — all the text you can't select and can't paste into a translator.
+<img src="docs/assets/demo.gif" alt="Pressing the hotkey over an English dialog, dragging a box around its text, and the Turkish translation appearing over the original text with a panel beside it" width="900" />
+
+</div>
+
+A free, open-source Windows tray utility. A global hotkey freezes the screen, you drag a box around any text, and the
+text is recognized **locally** and translated — then drawn **back over the original**, in the original's colours,
+without leaving the overlay. A small panel beside the selection holds the full text, copy buttons, and a
+"translate to" menu.
+
+It is built for the text you can't select and can't paste into a translator: game UIs, installers, error dialogs,
+scanned PDFs, video subtitles, remote desktop sessions, screenshots.
+
+- [Install](#install) · [Use](#use) · [Features](#features) · [Translation providers](#translation-providers) ·
+  [Privacy](#privacy)
+- [How it works](#how-it-works) · [Performance](#performance) · [Building from source](#building-from-source) ·
+  [Testing](#testing) · [Known limitations](#known-limitations) · [Contributing](#contributing)
 
 ## Install
 
-1. Download **`on-screen-translator_x.y.z_x64-setup.exe`** from the
-   [Releases page](https://github.com/erenisci/on-screen-translator/releases) (about 2 MB).
-2. Run it. Windows will probably show **"Windows protected your PC"** — the app is not code-signed yet, because a
-   certificate costs money every year and this project has no revenue
-   ([TD-03](docs/project/tech-debt.md)). Click **More info → Run anyway**. The installer needs no admin rights.
-3. The Settings window opens once, with your Windows language already chosen as the target. Close it — the app
-   keeps running in the tray (click **^** next to the clock if you don't see the icon).
+1. Download **`on-screen-translator_x.y.z_x64-setup.exe`** (~2 MB) from
+   [Releases](https://github.com/erenisci/on-screen-translator/releases).
+2. Run it. Windows SmartScreen will likely say **"Windows protected your PC"**: the binary is not code-signed yet
+   ([TD-03](docs/project/tech-debt.md)). Choose **More info → Run anyway**. The installer is per-user and needs no
+   admin rights.
+3. Settings opens once, with your Windows display language preselected as the target. Close it — the app stays in
+   the tray (click **^** next to the clock if the icon is hidden).
 
-That's it. No account, no key.
+No account, no API key.
 
 ## Use
 
-1. Press **`Ctrl+Shift+T`** anywhere (or click the tray icon). The screen freezes.
-2. Drag a box around the text you want to read.
-3. The translation appears **on top of the original text**, plus a small panel beside it with **Copy** buttons and a
-   **Translate to** menu. Drag another box to translate something else; press **`Esc`** to finish.
+| Step | Action                                                                                         |
+| ---- | ---------------------------------------------------------------------------------------------- |
+| 1    | Press **`Ctrl+Shift+T`** anywhere, or left-click the tray icon. The screen freezes.             |
+| 2    | Drag a box around the text.                                                                    |
+| 3    | Read the translation in place. Drag again to translate something else; **`Esc`** to finish.    |
 
-**If something doesn't work**
+The tray menu has **Translate text on screen**, **Settings…**, **Open log folder** and **Quit**. Launching the app
+again while it is running opens Settings.
 
-| You see                                       | Do this                                                                                     |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| "Windows can't read …" / missing language     | Settings → **Add a language** → install the language with its optical character recognition feature |
-| "Today's free translation allowance is used up" | Settings → Translation → type your email (raises the free limit tenfold) or pick another service |
-| "Couldn't reach MyMemory"                     | Check the internet connection; the recognized text is still in the panel to copy            |
-| Ctrl+Shift+T reopens a browser tab instead    | Settings → Shortcut → click the box and press another combination                           |
-| Nothing seems to happen when you run it again | It's already running — running it again opens Settings                                      |
+<details>
+<summary><b>Troubleshooting</b></summary>
 
-Logs (timings and sizes only, never your text) are under **tray menu → Open log folder**.
+| You see                                          | Do this                                                                                              |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| "Windows can't read …" / a missing language      | Settings → **Add a language** → install the language with its *optical character recognition* feature |
+| "Today's free translation allowance is used up"  | Settings → Translation → add an email (raises MyMemory's daily limit 10×) or pick another service     |
+| "Couldn't reach MyMemory"                        | Check the connection. The recognized text stays in the panel, ready to copy                          |
+| `Ctrl+Shift+T` reopens a browser tab instead     | Settings → Shortcut → click the field and press another combination                                  |
+
+Logs live under **tray → Open log folder**. They contain timings, sizes and error codes — never captured text.
+
+</details>
 
 ## Features
 
-- **One-keypress capture** — a global hotkey freezes the screen; drag to select, just like Lightshot
-- **Read it where it was** — the translation is drawn over the original text blocks, not dumped into a text box
-- **Keep going** — select another region without pressing the hotkey again
-- **Your language** — the target language defaults to your Windows display language; nothing is hardcoded to English
-- **Copyable** — an always-on-top panel with the source text and the translation, each with a copy button
-- **Tray-only** — no taskbar entry, no window to manage. Optionally starts with Windows
-- **Fast and light** — about a second for a paragraph, ~18 MB of RAM while idle, nothing running until you press the key
-- **Free by default** — translates through [MyMemory](https://mymemory.translated.net/) with no key; switch to DeepL,
-  Google, your own LibreTranslate server, or any OpenAI-compatible endpoint (including a local model) in Settings
-- **Multi-monitor** — the coordinate model is built for mixed DPI; verified on two monitors at 100%, a 150% screen
-  is not yet tested
+<table>
+<tr>
+<td width="62%" valign="top">
+
+<img src="docs/assets/result.png" alt="An English dialog with its heading and body replaced in place by the Turkish translation, and a dark result panel beside it showing the translation and the original with Copy buttons" />
+
+</td>
+<td valign="top">
+
+<img src="docs/assets/settings.png" alt="The Settings window: how-to card, language, capture, translation service, general and about sections" width="300" />
+
+</td>
+</tr>
+</table>
+
+- **In-place translation.** Each paragraph is translated as a whole and drawn over the union of its lines, on an
+  opaque box in the background colour sampled from the frozen frame, sized from the measured line height.
+- **Capture once, select many times.** The whole virtual desktop is grabbed on the hotkey; every selection is a crop
+  of that frame, so a second selection costs no second capture.
+- **Language from the text, not the OS.** The source language is detected offline from the recognized text, and the
+  region is re-read with the matching OCR recognizer when one is installed — so an English dialog on a Turkish
+  Windows is read as English.
+- **The source survives failure.** If translation fails (offline, quota, bad key), the recognized text stays on
+  screen and copyable, with an error that names the fix.
+- **Panel with re-translate.** Copy the original or the translation; translate into any other language without
+  re-reading the screen. Display mode: on the text, in the panel, or both.
+- **Tray-only and idle-cheap.** No taskbar entry, no timers, no background work. Optional start with Windows.
+- **Multi-monitor.** One physical-pixel coordinate space across the virtual desktop, negative origins included.
+
+## Translation providers
+
+| Provider                      | Key         | Notes                                                                                       |
+| ----------------------------- | ----------- | ------------------------------------------------------------------------------------------- |
+| **MyMemory** (default)        | none        | ~5,000 chars/day per IP; 50,000 with an optional contact email. 500 chars per request       |
+| **DeepL**                     | required    | Free (`:fx`) and Pro keys; the endpoint is picked from the key                               |
+| **Google Cloud Translation**  | required    | v2 API                                                                                      |
+| **LibreTranslate**            | optional    | Your own server (`https://`, or `http://localhost`). The public instance requires a key      |
+| **OpenAI-compatible endpoint**| optional    | OpenAI, a gateway, or a local Ollama / LM Studio model                                       |
+
+Keys are stored in **Windows Credential Manager**; the webview can set, test and remove a key but never read one.
+Every provider sits behind one `TranslationProvider` trait and one `Transport`, so adding one is a single file plus
+recorded-response tests ([ADR-0003](docs/architecture/adr/0003-translation-provider-abstraction.md),
+[ADR-0006](docs/architecture/adr/0006-mymemory-keyless-default-and-block-batching.md)).
 
 ## Privacy
 
-This app registers a global hotkey and captures your screen, so it should tell you exactly what it does with that.
-These are design commitments, enforced in the architecture rather than promised in a policy:
+A tool that registers a global hotkey and captures the screen owes a precise account of what it does. These are
+enforced in the architecture, not promised in a policy:
 
-- **Your screen never leaves your machine.** OCR runs locally using the OCR engine built into Windows. No image is
-  ever uploaded.
-- **Only the extracted text is sent**, only to the translation provider *you* chose, only when you ask for a
-  translation.
-- **No telemetry.** No analytics, no crash reporting, no update pings. The app makes no outbound request you didn't
-  initiate.
-- **Nothing captured is written to disk** — not images, not text, not in the logs.
-- **Your API keys** are stored in Windows Credential Manager, never in a config file and never in a log.
+- **The image never leaves the device.** OCR is `Windows.Media.Ocr`, on-device. Nothing captured is written to disk
+  or logged — not images, not text, at any log level.
+- **Only the recognized text is sent**, only to the provider you chose, only when you make a selection.
+- **No telemetry, analytics, crash reporting or update checks.** No outbound request you didn't initiate.
+- **One egress point.** All network code lives in [`src-tauri/src/translate/`](src-tauri/src/translate/); nothing
+  else opens a socket. The frontend has no network, filesystem or OS access at all.
 
-All network access is confined to one module so you can verify this yourself rather than take our word for it.
 Details: [docs/operations/security.md](docs/operations/security.md).
 
 ## How it works
 
+```mermaid
+flowchart LR
+    H([Hotkey]) --> C["Capture the virtual desktop once<br/>(GDI BitBlt, physical pixels)"]
+    C --> O["Overlay shows the frozen frame<br/>drag → selection"]
+    O --> K["Crop from the frame<br/>(no re-capture)"]
+    K --> P["Pre-process<br/>gray · upscale small text · contrast"]
+    P --> R["OCR<br/>Windows.Media.Ocr"]
+    R --> L["Detect language from text<br/>re-read with matching recognizer"]
+    L --> T["Translate paragraphs<br/>one batched request"]
+    T --> D["Draw over the original<br/>+ result panel"]
 ```
-hotkey → capture the whole virtual desktop once (the screen freezes)
-       → you drag a selection
-       → crop from that frame (no re-capture)
-       → pre-process → OCR locally (Windows.Media.Ocr)
-       → detect the language from the text (offline) → one batched translation request
-       → draw the result over the original text
+
+**Tauri v2** with a **Rust** core and a **React + TypeScript + Tailwind** frontend. The core owns the hotkey,
+capture, OCR, translation, secrets and every OS call; the three webviews (overlay, panel, settings) only draw, and
+talk to the core through one typed IPC module ([`src/lib/ipc.ts`](src/lib/ipc.ts),
+[contract](docs/architecture/api.md)). Electron was ruled out: a resident Chromium costs several times the idle
+memory budget of an app that is idle almost all the time.
+
+```
+src-tauri/src/
+├─ capture/       virtual-desktop grab, monitor topology, rect math (pure, heavily tested)
+├─ preprocess.rs  conditional pre-processing ladder
+├─ ocr/           OcrEngine trait, Windows.Media.Ocr, line → paragraph assembly
+├─ translate/     THE network module: providers, batching, language detection, HTTP transport
+├─ pipeline.rs    crop → preprocess → OCR → translate → present
+├─ secrets.rs     Credential Manager — the only code that touches keys
+└─ ipc.rs, tray.rs, windows_mgr.rs, settings.rs, autostart.rs, desktop.rs
+src/
+├─ lib/coords.ts  the ONLY CSS ↔ physical-pixel conversion
+├─ overlay/  panel/  settings/
 ```
 
-**Tauri v2** with a **Rust core** and a **React + TypeScript + Tailwind** frontend. The Rust side owns the hotkey,
-capture, OCR, translation, and secrets; the frontend only draws. Electron was ruled out because a resident Chromium
-costs roughly 8× the idle memory budget for an app that sits idle 99% of the time.
+The load-bearing decisions, each with alternatives and trade-offs, are recorded as ADRs:
 
-Translation providers are pluggable — **MyMemory** (keyless default), **DeepL**, **Google Translate**,
-**LibreTranslate** (your own server), or any **OpenAI-compatible LLM endpoint**. Keys are your own, stored in
-Windows Credential Manager. No key ships with the app and there is no backend.
+| ADR                                                                           | Decision                                                    |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [0001](docs/architecture/adr/0001-initial-architecture.md)                    | Tauri v2 + Rust core, presentation-only frontend            |
+| [0002](docs/architecture/adr/0002-ocr-engine.md)                              | `Windows.Media.Ocr` behind an engine trait                  |
+| [0003](docs/architecture/adr/0003-translation-provider-abstraction.md)        | Pluggable providers, batched requests                       |
+| [0004](docs/architecture/adr/0004-capture-and-coordinate-model.md)            | Capture once into virtual-desktop physical pixels           |
+| [0005](docs/architecture/adr/0005-ocr-test-fixtures-are-rendered.md)          | OCR fixtures are rendered at test time, not committed       |
+| [0006](docs/architecture/adr/0006-mymemory-keyless-default-and-block-batching.md) | MyMemory as the keyless default; translate by paragraph |
+| [0007](docs/architecture/adr/0007-source-language-from-the-text.md)           | Source language from the text, not the recognizer           |
 
-Architecture: [docs/architecture/overview.md](docs/architecture/overview.md) · The four load-bearing decisions and
-their trade-offs: [docs/architecture/adr/](docs/architecture/adr/README.md)
+## Performance
+
+Measured on the release build, 1920×1080 primary display:
+
+| Metric                              | Measured         | Budget   |
+| ----------------------------------- | ---------------- | -------- |
+| Idle memory (working set)           | 17.9 MB          | ≤ 30 MB  |
+| Idle CPU                            | 0 ms over 10 s   | ~0%      |
+| OCR, 900×300 region                 | ~40 ms           | ≤ 200 ms |
+| Translation round trip (MyMemory)   | ~0.85 s          | network  |
+| Installer (NSIS / MSI)              | 2.1 MB / 3.1 MB  | —        |
+
+Windows are created on demand and destroyed after use, and the working set is trimmed once the last one closes, so
+memory returns to the idle level after every capture. Details and open items:
+[docs/progress.md](docs/progress.md).
 
 ## Building from source
 
-### Requirements
-
-| Tool                     | Notes                                                             |
-| ------------------------ | ------------------------------------------------------------------- |
+| Tool                     | Notes                                                              |
+| ------------------------ | ------------------------------------------------------------------ |
 | Windows 10 (1809+) or 11 | `Windows.Media.Ocr` needs 1809 or newer                            |
 | Node.js 20+              | Frontend build                                                     |
-| Rust (stable, MSVC)      | `winget install Rustlang.Rustup`                                   |
+| Rust stable (MSVC)       | `winget install Rustlang.Rustup`                                   |
 | VS Build Tools 2022      | "Desktop development with C++" workload — provides the MSVC linker |
-| WebView2 runtime         | Already present on Windows 11 and most Windows 10 installs         |
-
-```powershell
-winget install Rustlang.Rustup
-rustup default stable-x86_64-pc-windows-msvc
-winget install Microsoft.VisualStudio.2022.BuildTools `
-  --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-```
-
-### Run
+| WebView2 runtime         | Present on Windows 11 and most Windows 10 installs                 |
 
 ```bash
 git clone https://github.com/erenisci/on-screen-translator
 cd on-screen-translator
 npm install
-npm run tauri dev      # run from source
-npx tauri build        # installers in src-tauri/target/release/bundle/{nsis,msi}
+npm run tauri dev       # run from source
+npx tauri build         # installers → src-tauri/target/release/bundle/{nsis,msi}
 ```
 
-Checks:
+The first hour of setup, and the five things that will confuse you: [docs/onboarding.md](docs/onboarding.md).
+
+## Testing
 
 ```bash
-npm test && npm run typecheck && npm run lint      # frontend
-cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
-cargo test --test translate_live -- --ignored      # hits the real MyMemory service
+npm test && npm run typecheck && npm run lint            # frontend: Vitest, tsc --strict, ESLint
+cd src-tauri
+cargo test                                               # unit + OCR fixtures against the real engine
+cargo clippy --all-targets -- -D warnings
+cargo test --test translate_live -- --ignored            # live checks against MyMemory (network)
 ```
 
-Full setup and the things that will confuse you in the first hour:
-[docs/onboarding.md](docs/onboarding.md).
+- **300+ tests.** Coordinate math is tested across a grid of scale factors and negative virtual-desktop origins on
+  both sides of the IPC boundary; every provider is tested against recorded responses with no network.
+- **OCR fixtures are rendered, not committed.** Text is drawn with GDI at test time, so bounding boxes are asserted
+  against measured ink rather than hand-entered numbers
+  ([ADR-0005](docs/architecture/adr/0005-ocr-test-fixtures-are-rendered.md)).
+- **End to end.** [`scripts/e2e-smoke.ps1`](scripts/e2e-smoke.ps1) drives the real app — hotkey, drag, `Esc` — over a
+  known test window and saves a screenshot of each stage.
 
-## Project Structure
+Strategy and what is deliberately not tested: [docs/quality/testing-strategy.md](docs/quality/testing-strategy.md).
 
-See [docs/engineering/project-structure.md](docs/engineering/project-structure.md).
+## Known limitations
 
-## Documentation
+Tracked honestly in [docs/project/tech-debt.md](docs/project/tech-debt.md). The ones you are most likely to meet:
 
-This project is documentation-first: the docs are the source of truth and were written before the code.
-Full index in [docs/](docs/README.md). Key entry points:
+- **Unsigned binary** — expect a SmartScreen prompt on first run (TD-03).
+- **The keyless default has a daily limit** and depends on a free third-party service (TD-02).
+- **`Ctrl+Shift+T` collides with "reopen closed tab"** in browsers; rebind it in Settings (TD-14).
+- **The interface is English only**; language names are shown natively (TD-15).
+- **OCR accuracy is bounded by `Windows.Media.Ocr`** and by which recognizer languages are installed (TD-01).
+- **Mixed-DPI setups** are designed for and unit-tested, but not yet verified on a 150%-scaled monitor.
+- **Exclusive-fullscreen games** may not be capturable; borderless windowed mode works (TD-07).
 
-- Product & scope → [docs/product/prd.md](docs/product/prd.md)
-- Architecture → [docs/architecture/overview.md](docs/architecture/overview.md)
-- Setup & first hour → [docs/onboarding.md](docs/onboarding.md)
-- Roadmap → [docs/project/roadmap.md](docs/project/roadmap.md)
-- Current status → [docs/progress.md](docs/progress.md)
+Roadmap: [docs/project/roadmap.md](docs/project/roadmap.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a PR, please read
-[docs/onboarding.md](docs/onboarding.md) — especially the "five things that will confuse you" section — and walk
-[docs/engineering/self-review-checklist.md](docs/engineering/self-review-checklist.md).
+Issues and pull requests are welcome. The docs are the source of truth — start with
+[docs/onboarding.md](docs/onboarding.md), the invariants in [CLAUDE.md](CLAUDE.md), and the
+[self-review checklist](docs/engineering/self-review-checklist.md).
 
-One thing worth knowing up front: **anything touching screen capture, coordinates, or windows must be tested on a
-multi-monitor setup with different scaling factors.** That is where this project's worst bugs live, and a
-single-monitor test cannot find them.
+Anything touching screen capture, coordinates or windows must be checked on a **multi-monitor, mixed-DPI** setup:
+that is where this project's worst bugs live, and a single-monitor test cannot find them.
 
 ## License
 
