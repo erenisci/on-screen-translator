@@ -22,6 +22,15 @@ const ID_LOGS: &str = "logs";
 const ID_QUIT: &str = "quit";
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
+    // Disabled: a label, so "which version is this?" has an answer without
+    // opening anything.
+    let version = MenuItem::with_id(
+        app,
+        "version",
+        format!("on-screen-translator {}", app.package_info().version),
+        false,
+        None::<&str>,
+    )?;
     let capture = MenuItem::with_id(
         app,
         ID_CAPTURE,
@@ -36,7 +45,13 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let logs = MenuItem::with_id(app, ID_LOGS, "Open log folder", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, ID_QUIT, "Quit", true, None::<&str>)?;
 
-    let menu = Menu::with_items(app, &[&capture, &settings, &separator, &logs, &quit])?;
+    let top = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &version, &top, &capture, &settings, &separator, &logs, &quit,
+        ],
+    )?;
 
     TrayIconBuilder::with_id("main")
         .icon(
@@ -86,22 +101,25 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                 warn!(error = %e, "open_log_folder_failed");
             }
         }
-        ID_QUIT => {
-            info!("quit_requested");
-            // Cancel anything in flight and tear down every window first, so
-            // quitting during a capture cannot leave an orphan process or a
-            // full-screen window over the desktop (NFR-R5).
-            if let (Some(sessions), Some(results)) = (
-                app.try_state::<crate::session::SessionStore>(),
-                app.try_state::<crate::session::ResultStore>(),
-            ) {
-                crate::pipeline::close_panel(app, &results);
-                crate::pipeline::end_capture(app, &sessions, &results);
-            }
-            app.exit(0);
-        }
+        ID_QUIT => quit(app),
         other => warn!(id = other, "unknown tray menu item"),
     }
+}
+
+/// Quit from the tray or from Settings — one path for both.
+pub fn quit(app: &AppHandle) {
+    info!("quit_requested");
+    // Cancel anything in flight and tear down every window first, so
+    // quitting during a capture cannot leave an orphan process or a
+    // full-screen window over the desktop (NFR-R5).
+    if let (Some(sessions), Some(results)) = (
+        app.try_state::<crate::session::SessionStore>(),
+        app.try_state::<crate::session::ResultStore>(),
+    ) {
+        crate::pipeline::close_panel(app, &results);
+        crate::pipeline::end_capture(app, &sessions, &results);
+    }
+    app.exit(0);
 }
 
 fn on_tray_event(tray: &tauri::tray::TrayIcon, event: TrayIconEvent) {

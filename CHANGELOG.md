@@ -52,7 +52,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 - **Settings (M5).** A "How to use" card, language pickers with native names, a key-recording shortcut field,
   per-provider fields, Test connection, Start with Windows (registry `Run` value, repaired if the exe moved),
   light/dark/system theme. First run opens Settings once.
-- Tray menu: "Open log folder", which error messages had been pointing to.
+- Tray menu: "Open log folder", which error messages had been pointing to, and the version as its first line.
+- Settings → About: version, licence, the privacy promise, a link to the source, and "Quit the app" — the same
+  teardown as the tray's Quit (`quit_app`).
 - Live tests against the real MyMemory service (`tests/translate_live.rs`, `#[ignore]`d).
 
 ### Changed

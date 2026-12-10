@@ -156,6 +156,7 @@ configured without ever having the key in the webview's memory
 | `open_settings`     | —                     | `void`    | Creates or focuses the settings window.                    |
 | `open_external`     | `{ url: string }`     | `void`    | Allowlisted prefixes only (`EXTERNAL_ALLOWLIST` in `ipc.rs`: Windows language settings, provider key pages, the repo). |
 | `get_app_info`      | —                     | `AppInfo` | Version, hotkey, degraded-state reasons — for About.       |
+| `quit_app`          | —                     | `void`    | Settings' Quit button. The same teardown as the tray's Quit. |
 
 ## Events
 
