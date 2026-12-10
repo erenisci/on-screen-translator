@@ -98,7 +98,10 @@ export interface TranslateResult {
   /** The user's override, the language detected from the text, or "auto". */
   sourceLang: LangTag;
   targetLang: LangTag;
-  /** Empty when `error` is set, when `sameLanguage`, or when !alignmentOk. */
+  /**
+   * Empty when `error` is set, when `sameLanguage`, when !alignmentOk, or (in
+   * what `translate_region` returns) when the display mode is "panel".
+   */
   lines: TranslatedLine[];
   fullSource: string;
   /** Empty when `error` is set. */

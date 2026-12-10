@@ -111,7 +111,7 @@ interface CaptureFrameInfo {
 interface TranslateResult {
   sourceLang: LangTag;              // the override, detected from the text (ADR-0007), or "auto"
   targetLang: LangTag;
-  lines: TranslatedLine[];          // empty on error, sameLanguage, or !alignmentOk
+  lines: TranslatedLine[];          // empty on error, sameLanguage, !alignmentOk, or panel-only mode
   fullSource: string;               // paragraph-joined, for the panel and copying
   fullTranslation: string;          // empty on error
   alignmentOk: boolean;             // false → render panel-only (TD-06)

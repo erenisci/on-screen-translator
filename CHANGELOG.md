@@ -89,6 +89,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 - A second tray icon: the tray was declared both in `tauri.conf.json` and in code.
 - The Settings window's lower sections were unreachable on a short window.
 - An arithmetic overflow when sampling a white background crashed the capture.
+- "In a panel only" still drew the translation over the text.
+- A `settings.json` saved with a byte-order mark (old Notepad, PowerShell 5.1) was treated as corrupt and every
+  setting fell back to its default.
 
 - `clampRectToBounds` now collapses both dimensions when rects overlap on only one axis. It previously returned
   the surviving axis's size, which a caller could read as a real intersection.
