@@ -157,7 +157,7 @@ Test connection makes a real request; launching the app a second time opens Sett
 **Status** — `in progress`. Release build measured: 17.9 MB idle working set, 0 ms CPU over 10 s idle, OCR ~40 ms,
 MyMemory ~0.85 s; memory is handed back when the last window closes. Error taxonomy is wired end to end. The grab
 measures 47–74 ms on a 3840×1080 desktop (TD-12). Display-scale and layout changes while the app runs are picked up
-by the next capture, including a monitor left of or above the primary (verified 2026-12-11/12). 20 captures in a row:
+by the next capture, including a monitor left of or above the primary (verified 2026-12-11). 20 captures in a row:
 memory flat, back to ~6 MB when the windows close. Not done: the QA items that need a clean machine, a reboot, RDP
 or exclusive fullscreen.
 
@@ -178,7 +178,7 @@ or exclusive fullscreen.
 **Done when** — a clean Windows VM goes from downloaded MSI to a working translation without touching a doc.
 
 **Depends on** — M6.
-**Status** — `in progress` (2026-12-11). `check.yml` and `release.yml` exist; v0.1.0, v0.2.0 and v0.2.1 are tagged, built by CI and published.
+**Status** — `in progress` (2026-12-11). `check.yml` and `release.yml` exist; v0.1.0, v0.2.0, v0.2.1 and v1.0.0 are tagged, built by CI and published.
 Not done from the checklist: a clean-machine VM install. Network check (2026-12-11): over idle time and two
 captures the process opened one remote endpoint, MyMemory's API host, and nothing else.
 

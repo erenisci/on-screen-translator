@@ -8,6 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
+The first stable release: everything 0.x promised, verified on two monitors at mixed DPI — including a monitor
+left of and above the main one — and now in Turkish as well as English.
+
 ### Added
 
 - **Turkish interface.** Settings, the result panel, the overlay, the tray menu and every error message are in

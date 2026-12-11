@@ -1,6 +1,6 @@
 [package]
 name = "on-screen-translator"
-version = "0.2.1"
+version = "1.0.0"
 description = "Press a key, drag a box, read it in your language."
 authors = ["Eren İşci"]
 license = "MIT"

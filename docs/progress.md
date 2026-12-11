@@ -14,7 +14,7 @@ updated: 2026-12-08
 
 **Stage:** usable. Install → hotkey → drag → read the translation over the original text, with no account and no
 key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
-**Version:** 0.2.1 — released on GitHub (2026-12-11), built by CI from the tag. 0.1.0 and 0.2.0 shipped the same day; 0.2.0 changed the default hotkey, 0.2.1 handles an all-black screen grab
+**Version:** 1.0.0 (2026-12-11) — Turkish interface, minimize to tray, startup notices. Built by CI from the tag, like 0.1.0, 0.2.0 (default hotkey) and 0.2.1 (all-black grab)
 **Active milestone:** M7 — release. M1–M5 are done; M1 is verified on mixed DPI, including across the boundary.
 
 324 tests pass: 110 TypeScript, 207 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
@@ -46,7 +46,7 @@ Driven by `scripts/e2e-smoke.ps1` on a two-monitor desktop (both 100%), Turkish 
 | Real screen content: a Turkish stream chat (tr→en), English game UI headers and hints (en→tr) | Pass — chat translated message by message; icons sometimes read as letters ("S", "n. m m") |
 | Mixed DPI (2026-12-11, released exe): 100% + 150%, 125% primary + 100%, and a selection across the 100/150 boundary | Pass — crop rect equals the drag in physical px on every monitor; translation drawn exactly over the source, one box spanning both monitors |
 | Monitor moved left of the primary (x = −1920) and above it (y = −1080), app running | Pass — crops at x = −1685 and y = −805 equal the drag; translation drawn in place |
-| Turkish interface (2026-12-12): Settings, panel, overlay hints, errors; switched to English live | Pass — Settings and its title switch at once; tray menu rebuilt |
+| Turkish interface (2026-12-11): Settings, panel, overlay hints, errors; switched to English live | Pass — Settings and its title switch at once; tray menu rebuilt |
 | Minimize Settings | Pass — window destroyed, process stays in the tray at 6–7 MB |
 | 20 captures in a row | Pass — working set flat at 39–40 MB with the panel open, 5.8 MB once it closes; 78 ms CPU over the next idle minute; no errors |
 | Logs after those captures | Pass — no captured or translated text |
