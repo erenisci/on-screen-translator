@@ -2,14 +2,14 @@
 title: "ADR 0009: Interface language — English and Turkish, localized where the text is written"
 discipline: code
 status: Accepted
-date: 2026-12-12
+date: 2026-12-11
 ---
 
 # ADR 0009: Interface language — English and Turkish, localized where the text is written
 
 ## Status
 
-Accepted — 2026-12-12. Resolves [TD-15](../../project/tech-debt.md).
+Accepted — 2026-12-11. Resolves [TD-15](../../project/tech-debt.md).
 
 ## Context
 

@@ -100,7 +100,7 @@ MyMemory tests `#[ignore]`d, passing). Release build: 17.9 MB idle, 0% idle CPU,
 boundary), Turkish Windows. **Not verified:** a reboot with autostart, a clean machine, DeepL/Google/LLM with real
 keys, the MSI.
 
-**Released:** v0.1.0, v0.2.0 and v0.2.1 are built by CI from their tags (`.github/workflows/release.yml`) and published on GitHub Releases.
+**Released:** v0.1.0, v0.2.0, v0.2.1 and v1.0.0 are built by CI from their tags (`.github/workflows/release.yml`) and published on GitHub Releases.
 Every push runs `check.yml`. The real app is driven end to end by `scripts/e2e-smoke.ps1` (screenshots, read by eye).
 
 **Next:** clean-machine install, ts-rs (TD-13).
