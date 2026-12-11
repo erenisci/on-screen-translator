@@ -102,7 +102,7 @@ we degrade around:
 | OCR — engine failure  | Fatal for this capture | Message; overlay stays open                                     |
 | Translate — any failure | **Degrade**  | Show OCR source text, copyable, with the translation error inline       |
 | Translate — segment mismatch | **Degrade** | `alignmentOk: false` → panel-only, no in-place overlay ([TD-06](../project/tech-debt.md)) |
-| Settings — corrupt    | Recoverable   | Defaults loaded, bad file preserved as `.corrupt.json`, user warned      |
+| Settings — corrupt    | Recoverable   | Defaults loaded, bad file preserved as `.corrupt.json`; Settings opens with a notice until the next save |
 | Hotkey — conflict     | Recoverable   | Previous binding kept; inline error in Settings ([FR-12](../product/requirements-functional.md#hotkey)) |
 | Secrets — unavailable | Recoverable   | Provider unconfigured; Settings explains                                |
 

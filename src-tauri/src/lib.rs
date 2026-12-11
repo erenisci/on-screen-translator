@@ -96,6 +96,11 @@ pub fn run() {
 
             let loaded = settings::load();
             let first_run = loaded.outcome == settings::LoadOutcome::CreatedDefaults;
+            let recovered = matches!(
+                loaded.outcome,
+                settings::LoadOutcome::RecoveredFromCorrupt(_)
+            );
+            app.manage(ipc::SettingsRecovered(recovered.into()));
             // Before anything with text is built: the tray menu, any window.
             let ui_language = i18n::apply(&loaded.settings.ui_language);
             match &loaded.outcome {
@@ -140,8 +145,12 @@ pub fn run() {
                 if let Err(e) = loaded.settings.save() {
                     warn!(error = %e, "could not write default settings");
                 }
+            }
+            // FR-61: a reset the user can't see is a silent reset. Settings
+            // opens and says what happened; the log alone reaches nobody.
+            if first_run || recovered {
                 if let Err(e) = windows_mgr::open_settings(&handle) {
-                    warn!(error = %e, "first-run settings window failed");
+                    warn!(error = %e, "startup settings window failed");
                 }
             }
 
