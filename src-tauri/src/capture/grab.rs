@@ -92,15 +92,54 @@ impl BgraImage {
     ///
     /// Skipping step 3 is the classic bug that works perfectly on a single
     /// monitor and crops the wrong screen the moment one sits to the left.
-    /// The background colour behind `area`, as RGB: the colour of the
-    /// median-luminance pixel on a sparse grid.
+    /// The background colour around `area`, as RGB. Used to paint each
+    /// translation in the colours of the app it covers.
     ///
-    /// In a box drawn tightly around a line of text, background pixels
-    /// outnumber glyph pixels, so the median lands on the background whether
-    /// the text is dark-on-light or light-on-dark — where a mean would land on
-    /// a muddy grey between the two. Used to paint each translation in the
-    /// colours of the app it covers.
+    /// Sampled on a ring just *outside* the text's box: that ring is what
+    /// stays visible around the painted translation, and it holds almost no
+    /// ink. Inside the box, large bold text can cover half the pixels and
+    /// drag the median onto an anti-aliased edge (a pink box behind dark red
+    /// slide titles). When the ring falls off the frame — text at the very
+    /// edge of the screen — the inside of the box is the fallback.
     pub fn background_color(&self, area: &Rect) -> Option<[u8; 3]> {
+        self.ring_color(area).or_else(|| self.interior_color(area))
+    }
+
+    fn ring_color(&self, area: &Rect) -> Option<[u8; 3]> {
+        if area.w <= 0 || area.h <= 0 {
+            return None;
+        }
+        let d = (area.h / 6).clamp(2, 8);
+        let (left, top) = (area.x - d, area.y - d);
+        let (right, bottom) = (area.x + area.w - 1 + d, area.y + area.h - 1 + d);
+        let mut points = Vec::with_capacity(240);
+        for i in 0..=60 {
+            let x = left + (right - left) * i / 60;
+            points.push((x, top));
+            points.push((x, bottom));
+        }
+        for i in 0..=20 {
+            let y = top + (bottom - top) * i / 20;
+            points.push((left, y));
+            points.push((right, y));
+        }
+        let samples: Vec<_> = points
+            .into_iter()
+            .filter(|&(x, y)| self.bounds.contains_point(x, y))
+            .filter_map(|(x, y)| self.sample(x, y))
+            .collect();
+        // Mostly off-frame: too few points to trust.
+        if samples.len() < 40 {
+            return None;
+        }
+        median(samples)
+    }
+
+    /// The colour of the median-luminance pixel on a sparse grid inside
+    /// `area`. Background still outnumbers glyphs in an ordinary line of
+    /// text, so the median lands on it either way round — where a mean would
+    /// land on a muddy grey.
+    fn interior_color(&self, area: &Rect) -> Option<[u8; 3]> {
         let clamped = area.intersect(&self.bounds);
         if clamped.is_empty() {
             return None;
@@ -114,22 +153,29 @@ impl BgraImage {
         let mut samples: Vec<(u32, [u8; 3])> = Vec::new();
         for y in (local.y as usize..(local.y + local.h) as usize).step_by(step_y) {
             for x in (local.x as usize..(local.x + local.w) as usize).step_by(step_x) {
-                let i = y * stride + x * BPP;
-                let Some(px) = self.pixels.get(i..i + 3) else {
-                    continue;
-                };
-                let (b, g, r) = (px[0], px[1], px[2]);
-                // Rec. 601 luma, integer. u32: 255 * 587 alone overflows u16.
-                let luma = (u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000;
-                samples.push((luma, [r, g, b]));
+                if let Some(s) = self.sample_local(x, y, stride) {
+                    samples.push(s);
+                }
             }
         }
-        if samples.is_empty() {
-            return None;
-        }
-        let mid = samples.len() / 2;
-        samples.select_nth_unstable_by_key(mid, |s| s.0);
-        Some(samples[mid].1)
+        median(samples)
+    }
+
+    /// (luma, RGB) of one pixel, in virtual-desktop coordinates.
+    fn sample(&self, x: i32, y: i32) -> Option<(u32, [u8; 3])> {
+        let stride = self.width() as usize * BPP;
+        let local_x = usize::try_from(x - self.bounds.x).ok()?;
+        let local_y = usize::try_from(y - self.bounds.y).ok()?;
+        self.sample_local(local_x, local_y, stride)
+    }
+
+    fn sample_local(&self, x: usize, y: usize, stride: usize) -> Option<(u32, [u8; 3])> {
+        let i = y * stride + x * BPP;
+        let px = self.pixels.get(i..i + 3)?;
+        let (b, g, r) = (px[0], px[1], px[2]);
+        // Rec. 601 luma, integer. u32: 255 * 587 alone overflows u16.
+        let luma = (u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000;
+        Some((luma, [r, g, b]))
     }
 
     pub fn crop(&self, selection: &Rect) -> Result<BgraImage, CaptureError> {
@@ -304,6 +350,16 @@ pub fn capture(bounds: Rect) -> Result<BgraImage, CaptureError> {
     }
 }
 
+/// The colour of the median-luminance sample.
+fn median(mut samples: Vec<(u32, [u8; 3])>) -> Option<[u8; 3]> {
+    if samples.is_empty() {
+        return None;
+    }
+    let mid = samples.len() / 2;
+    samples.select_nth_unstable_by_key(mid, |s| s.0);
+    Some(samples[mid].1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,6 +390,30 @@ mod tests {
             Some([32, 32, 36])
         );
         assert_eq!(frame.background_color(&Rect::new(500, 500, 10, 10)), None);
+    }
+
+    /// The slide-title case: big bold dark-red text covering most of its own
+    /// box on a white page. Inside the box the median is ink or an
+    /// anti-aliased edge; around it, it is the page.
+    #[test]
+    fn heavy_text_takes_its_background_from_around_the_box() {
+        let bounds = Rect::new(0, 0, 80, 60);
+        let text_box = Rect::new(20, 20, 40, 20);
+        let mut pixels = Vec::new();
+        for y in 0..60 {
+            for x in 0..80 {
+                let inside = text_box.contains_point(x, y);
+                // 70% of the box is ink.
+                let ink = inside && (x - 20) % 10 < 7;
+                pixels.extend_from_slice(if ink {
+                    &[40, 20, 140, 255] // BGRA dark red
+                } else {
+                    &[255, 255, 255, 255]
+                });
+            }
+        }
+        let frame = BgraImage { bounds, pixels };
+        assert_eq!(frame.background_color(&text_box), Some([255, 255, 255]));
     }
 
     /// Pure white is the luma formula's worst case; it once overflowed.
