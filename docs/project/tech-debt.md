@@ -213,7 +213,9 @@ Miss it and the tool feels laggy at exactly the moment it is supposed to feel in
 the missing number, and the rest may be unnecessary; fold the alpha-forcing pass into the BMP write (it is an O(n)
 pass over the whole frame done separately today); capture only the monitor under the cursor and extend lazily; or
 move to DXGI Desktop Duplication, which would need its own ADR since it changes the primitive ADR-0004 rests on.
-**Status.** Open — **measure before optimizing**, on a big desktop, before M6.
+**Status.** Mitigated (2026-12-12) — measured in a release build: the grab takes **47–74 ms on 3840×1080** (two
+1080p monitors, side by side or stacked), well inside the budget; the 183 ms was a debug-build number. A dual-4K
+desktop (4× those pixels) is extrapolated at ~200–300 ms and has not been measured; reopen if it is.
 
 ---
 
