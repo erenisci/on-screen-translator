@@ -49,7 +49,7 @@ Each module defines a typed error with `thiserror`:
 
 | Type             | Module                    | Represents                                             |
 | ---------------- | ------------------------- | -------------------------------------------------------- |
-| `CaptureError`   | `capture/`                | Grab failed, no monitors, invalid region                 |
+| `CaptureError`   | `capture/`                | Grab failed or came back all black, no monitors, invalid region |
 | `OcrError`       | `ocr/`                    | Engine failure, missing language pack, empty result      |
 | `TranslateError` | `translate/`              | Auth, rate limit, network, bad response, segment mismatch |
 | `SettingsError`  | `settings.rs`             | Unreadable, unparseable, failed migration                |
@@ -96,6 +96,7 @@ we degrade around:
 | Stage failure         | Decision      | Result                                                                 |
 | --------------------- | ------------- | ------------------------------------------------------------------------ |
 | Capture               | Fatal         | Close the overlay; explain; suggest borderless mode if it looks like a fullscreen app ([TD-07](../project/tech-debt.md)) |
+| Capture — all-black frame | Retry once, then fatal | Grabbed again 150 ms later before the overlay opens; if still black, "Windows returned a black image of the screen" — never "No text found" |
 | OCR — no text         | **Not an error** | "No text found" in the overlay; stay open to re-select ([FR-35](../product/requirements-functional.md#ocr)) |
 | OCR — missing language| Recoverable   | Actionable message + link to Windows language settings ([FR-34](../product/requirements-functional.md#ocr)) |
 | OCR — engine failure  | Fatal for this capture | Message; overlay stays open                                     |

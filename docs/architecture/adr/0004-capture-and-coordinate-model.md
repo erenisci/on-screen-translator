@@ -95,6 +95,10 @@ Base64-encoding a multi-megabyte PNG through JSON would cost more than the entir
 - Testable without a screen: the coordinate math is pure functions over rectangles, and it gets unit tests
   ([../../quality/testing-strategy.md](../../quality/testing-strategy.md)).
 
+- **One retry, before anything is shown** (added 2026-12-11): a grab that comes back entirely black is taken once
+  more, 150 ms later, before the overlay opens; if that is black too the capture fails with its own message
+  ([TD-07](../../project/tech-debt.md)). The user still selects from exactly one frame.
+
 **Harder**
 
 - **Peak memory** during capture: ~60–130 MB for a 4K dual-monitor setup as raw RGBA.

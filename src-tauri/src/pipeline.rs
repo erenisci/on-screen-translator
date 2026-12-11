@@ -34,7 +34,7 @@ pub fn begin_capture(app: &AppHandle, sessions: &SessionStore) -> Result<(), App
     let topology_ms = started.elapsed().as_millis();
     let grab_started = Instant::now();
 
-    let frame = grab::capture(bounds)?;
+    let frame = grab::capture_frame(bounds)?;
 
     let capture_ms = grab_started.elapsed().as_millis();
     let id = Uuid::new_v4().to_string();

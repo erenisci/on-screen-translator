@@ -9,7 +9,10 @@
 //! capture crate: it produces one buffer spanning every monitor in a single
 //! call, in physical pixels, with a negative origin handled naturally. Its
 //! known limitation is exclusive-fullscreen and protected content, which
-//! TD-07 already accepts and reports rather than silently returning black.
+//! TD-07 accepts. What it must not do is pass a black frame off as a screen
+//! with no text on it: [`capture_frame`] checks for an all-black grab, takes
+//! one more before any window opens, and reports the failure if that is black
+//! too.
 
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
@@ -17,8 +20,16 @@ use windows::Win32::Graphics::Gdi::{
     HBITMAP, HDC, HGDIOBJ, SRCCOPY,
 };
 
+use std::time::Duration;
+
+use tracing::warn;
+
 use super::geometry::{is_usable_selection, Rect};
 use crate::error::CaptureError;
+
+/// How long to wait before the one retry of an all-black grab. Long enough for
+/// DWM to compose a frame after a display wakes; short enough not to be felt.
+const BLANK_RETRY_DELAY: Duration = Duration::from_millis(150);
 
 /// Bytes per pixel in the captured buffer (BGRA).
 const BPP: usize = 4;
@@ -101,6 +112,15 @@ impl BgraImage {
     /// drag the median onto an anti-aliased edge (a pink box behind dark red
     /// slide titles). When the ring falls off the frame — text at the very
     /// edge of the screen — the inside of the box is the fallback.
+    /// True when every pixel is pure black. That is what a failed GDI grab
+    /// returns; a real desktop — taskbar, cursor-less or not — never is. Stops
+    /// at the first lit pixel, so a normal frame costs next to nothing.
+    pub fn is_blank(&self) -> bool {
+        self.pixels
+            .chunks_exact(BPP)
+            .all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0)
+    }
+
     pub fn background_color(&self, area: &Rect) -> Option<[u8; 3]> {
         self.ring_color(area).or_else(|| self.interior_color(area))
     }
@@ -244,6 +264,29 @@ impl Drop for Bitmap {
     }
 }
 
+/// The session's one frame: [`capture`], with one retry if Windows hands back
+/// an all-black image.
+///
+/// A blank grab has been seen once on real hardware (2026-12-11), as the first
+/// capture after hours idle, and never reproduced; exclusive-fullscreen and
+/// protected content produce the same thing. Either way the user must not be
+/// told "no text found" about a screen we never actually saw. The retry
+/// happens before the overlay opens, so the frame the user selects from is
+/// still the only one (ADR-0004).
+pub fn capture_frame(bounds: Rect) -> Result<BgraImage, CaptureError> {
+    let frame = capture(bounds)?;
+    if !frame.is_blank() {
+        return Ok(frame);
+    }
+    warn!(virtual_bounds = ?bounds, "frame_blank_retrying");
+    std::thread::sleep(BLANK_RETRY_DELAY);
+    let frame = capture(bounds)?;
+    if frame.is_blank() {
+        return Err(CaptureError::BlankFrame);
+    }
+    Ok(frame)
+}
+
 /// Capture `bounds` (virtual-desktop, physical pixels) into one BGRA buffer.
 pub fn capture(bounds: Rect) -> Result<BgraImage, CaptureError> {
     if bounds.is_empty() {
@@ -366,6 +409,33 @@ mod tests {
 
     /// A synthetic frame whose every pixel encodes its own virtual-desktop
     /// coordinate, so a crop can be checked for having come from the right place.
+    #[test]
+    fn an_all_black_frame_is_blank_whatever_its_alpha() {
+        let frame = BgraImage {
+            bounds: Rect::new(0, 0, 4, 2),
+            pixels: [0, 0, 0, 255].repeat(8),
+        };
+        assert!(frame.is_blank());
+    }
+
+    #[test]
+    fn one_lit_pixel_or_a_near_black_video_is_not_blank() {
+        let mut pixels = [0, 0, 0, 255].repeat(8);
+        pixels[5 * 4 + 1] = 1;
+        let frame = BgraImage {
+            bounds: Rect::new(0, 0, 4, 2),
+            pixels,
+        };
+        assert!(!frame.is_blank());
+
+        // Limited-range video black is (16,16,16), not zero.
+        let video = BgraImage {
+            bounds: Rect::new(0, 0, 4, 2),
+            pixels: [16, 16, 16, 255].repeat(8),
+        };
+        assert!(!video.is_blank());
+    }
+
     /// A light line of "text" on a dark band: the case a mean gets wrong.
     #[test]
     fn background_is_the_dominant_colour_not_the_average() {

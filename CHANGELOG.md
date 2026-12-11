@@ -8,6 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+### Fixed
+
+- If Windows hands back an all-black image of the screen, the app grabs it once more and, if it is still black, says
+  so — with the fullscreen-game advice — instead of reporting "No text found".
+
 ## [0.2.0] - 2026-12-11
 
 ### Changed
