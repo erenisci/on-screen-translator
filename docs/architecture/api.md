@@ -135,7 +135,7 @@ don't correspond to OCR lines, so the overlay must **not** attempt in-place rend
 | Command              | Input                       | Returns              | Notes                                                        |
 | -------------------- | --------------------------- | -------------------- | -------------------------------------------------------------- |
 | `get_settings`       | —                           | `Settings`           | Never includes API keys.                                       |
-| `save_settings`      | `{ settings: Settings }`    | `Settings`           | Returns the normalized result; applies live, no restart.       |
+| `save_settings`      | `{ settings: Settings }`    | `Settings`           | Returns the normalized result; applies live, no restart — `uiLanguage` included (tray menu and Settings title switch at once). |
 | `set_provider_key`   | `{ provider, key }`         | `void`               | Writes to Credential Manager. Key is never echoed back.        |
 | `has_provider_key`   | `{ provider }`              | `boolean`            | How the UI shows "key set" without ever reading the key.       |
 | `clear_provider_key` | `{ provider }`              | `void`               | Removes the Credential Manager entry.                          |
@@ -170,6 +170,11 @@ Core → frontend, one-way.
 | `otr://cancelled`  | `{ sessionId }`                                  | overlay   |
 | `otr://settings-changed` | `Settings`                                 | all open windows |
 | `otr://capture-requested` | —                                        | overlay   |
+
+**Window language.** Not an IPC call: each window is created with an initialization script that sets
+`window.__OTR_I18N__ = { lang, system }` (`"en"` | `"tr"`) before any page script runs. `AppError.message` and
+`.action`, `HotkeyResult.message` and `ProviderHealth.message` arrive already in that language; `code` never changes
+with it ([ADR-0009](adr/0009-interface-language.md)).
 
 `otr://progress` exists so the overlay can show an indicator only after ~300 ms — a spinner that appears on every
 sub-second capture is worse than none.

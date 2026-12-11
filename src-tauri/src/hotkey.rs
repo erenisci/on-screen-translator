@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tracing::{info, warn};
 
+use crate::i18n::t;
 use crate::session::SessionStore;
 
 #[derive(Debug, Clone, Serialize)]
@@ -50,13 +51,22 @@ impl HotkeyState {
 fn parse(accelerator: &str) -> Result<Shortcut, String> {
     let trimmed = accelerator.trim();
     if trimmed.is_empty() {
-        return Err("Hotkey cannot be empty.".into());
+        return Err(t("Hotkey cannot be empty.", "Kısayol boş olamaz.").into());
     }
     // A modifier-less binding would hijack every keystroke in every app.
     if !trimmed.contains('+') {
-        return Err("A hotkey needs at least one modifier, for example Alt+Shift+T.".into());
+        return Err(t(
+            "A hotkey needs at least one modifier, for example Alt+Shift+T.",
+            "Kısayolda en az bir değiştirici tuş olmalı, örneğin Alt+Shift+T.",
+        )
+        .into());
     }
-    Shortcut::from_str(trimmed).map_err(|e| format!("\"{trimmed}\" isn't a valid hotkey ({e})."))
+    Shortcut::from_str(trimmed).map_err(|e| {
+        t(
+            format!("\"{trimmed}\" isn't a valid hotkey ({e})."),
+            format!("\"{trimmed}\" geçerli bir kısayol değil ({e})."),
+        )
+    })
 }
 
 /// Register `accelerator`, replacing whatever is currently bound.
@@ -133,8 +143,14 @@ pub fn register(app: &AppHandle, accelerator: &str) -> HotkeyResult {
             HotkeyResult {
                 ok: false,
                 active: restored,
-                message: Some(format!(
-                    "{accelerator} is already used by another app. Pick a different combination."
+                message: Some(t(
+                    format!(
+                        "{accelerator} is already used by another app. Pick a different combination."
+                    ),
+                    format!(
+                        "{accelerator} başka bir uygulama tarafından kullanılıyor. Farklı bir \
+                         kombinasyon seçin."
+                    ),
                 )),
             }
         }

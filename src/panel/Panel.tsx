@@ -7,6 +7,7 @@ import {
   retranslate,
   toAppError,
 } from '../lib/ipc';
+import { t } from '../lib/i18n';
 import { LANGUAGES, languageName, normalizeLang } from '../lib/languages';
 import type { AppError, TranslateResult } from '../lib/types';
 
@@ -72,15 +73,15 @@ export function Panel() {
       >
         <span data-tauri-drag-region className="truncate opacity-70">
           {result
-            ? `${result.sourceLang === 'auto' ? 'Detected' : languageName(result.sourceLang)} → ${languageName(result.targetLang)}`
-            : 'Translation'}
+            ? `${result.sourceLang === 'auto' ? t('panel.detected') : languageName(result.sourceLang)} → ${languageName(result.targetLang)}`
+            : t('panel.translation')}
         </span>
         <button
           type="button"
           onClick={() => void closePanel().catch(() => undefined)}
           className="rounded px-1.5 py-0.5 hover:bg-black/10 dark:hover:bg-white/10"
-          aria-label="Close"
-          title="Close (Esc)"
+          aria-label={t('panel.close')}
+          title={t('panel.closeEsc')}
         >
           ✕
         </button>
@@ -88,7 +89,7 @@ export function Panel() {
 
       {!result ? (
         <div className="flex flex-1 items-center justify-center p-4 text-xs opacity-60">
-          {problem ? problem.message : 'Waiting for a capture…'}
+          {problem ? problem.message : t('panel.waiting')}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 text-sm">
@@ -101,15 +102,15 @@ export function Panel() {
 
           {result.sameLanguage ? (
             <p className="text-xs opacity-70">
-              This text is already in {languageName(result.targetLang)}.
+              {t('result.alreadyIn', { language: languageName(result.targetLang) })}
             </p>
           ) : null}
 
           {!result.error && !result.sameLanguage ? (
-            <TextBlock label="Translation" text={result.fullTranslation} emphasis />
+            <TextBlock label={t('panel.translation')} text={result.fullTranslation} emphasis />
           ) : null}
           {/* FR-44: even when translation failed, the extracted source stays here, copyable. */}
-          <TextBlock label="Original" text={result.fullSource} />
+          <TextBlock label={t('panel.original')} text={result.fullSource} />
 
           <footer className="flex items-center gap-2 text-xs">
             <RetranslateControl
@@ -117,7 +118,7 @@ export function Panel() {
               disabled={busy}
               onRetranslate={handleRetranslate}
             />
-            {busy ? <span className="opacity-60">Translating…</span> : null}
+            {busy ? <span className="opacity-60">{t('overlay.translating')}</span> : null}
           </footer>
         </div>
       )}
@@ -146,7 +147,7 @@ function TextBlock({ label, text, emphasis }: { label: string; text: string; emp
           onClick={handleCopy}
           className="rounded px-1.5 py-0.5 hover:bg-black/10 dark:hover:bg-white/10"
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? t('panel.copied') : t('panel.copy')}
         </button>
       </div>
       {/* Scrolls rather than growing the window past a sane height (F8). */}
@@ -174,7 +175,7 @@ function RetranslateControl({
   const known = LANGUAGES.some((l) => l.code === code);
   return (
     <label className="flex items-center gap-1.5">
-      <span className="opacity-60">Translate to</span>
+      <span className="opacity-60">{t('panel.translateTo')}</span>
       <select
         value={known ? code : ''}
         disabled={disabled}

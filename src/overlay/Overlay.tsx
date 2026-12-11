@@ -13,6 +13,7 @@ import {
   physicalToCssRect,
   type OverlayView,
 } from '../lib/coords';
+import { t } from '../lib/i18n';
 import { languageName } from '../lib/languages';
 import { SelectionLayer } from './SelectionLayer';
 import { ResultLayer } from './ResultLayer';
@@ -201,7 +202,7 @@ function Working({ rect_css, stage }: { rect_css: Rect; stage: ProgressEvent['st
       style={{ left: rect_css.x, top: rect_css.y, width: rect_css.w, height: rect_css.h }}
     >
       <span className="rounded bg-black/75 px-3 py-1.5 text-xs text-white">
-        {stage === 'ocr' ? 'Reading…' : 'Translating…'}
+        {stage === 'ocr' ? t('overlay.reading') : t('overlay.translating')}
       </span>
     </div>
   );
@@ -214,18 +215,14 @@ function Working({ rect_css, stage }: { rect_css: Rect; stage: ProgressEvent['st
 function ResultNote({ rect_css, result }: { rect_css: Rect; result: TranslateResult }) {
   if (result.error) {
     return (
-      <InlineError
-        rect_css={rect_css}
-        error={result.error}
-        footnote="The text was read — you can copy it from the panel."
-      />
+      <InlineError rect_css={rect_css} error={result.error} footnote={t('overlay.readFootnote')} />
     );
   }
   let message: string | null = null;
   if (result.sameLanguage) {
-    message = `This text is already in ${languageName(result.targetLang)}.`;
+    message = t('result.alreadyIn', { language: languageName(result.targetLang) });
   } else if (!result.alignmentOk) {
-    message = 'The translation is in the panel.';
+    message = t('overlay.inPanel');
   }
   if (!message) return null;
   return (
@@ -275,7 +272,7 @@ function FatalError({ error, onDismiss }: { error: AppError; onDismiss: () => vo
           onClick={onDismiss}
           className="mt-4 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20"
         >
-          Close (Esc)
+          {t('panel.closeEsc')}
         </button>
       </div>
     </div>
@@ -298,9 +295,7 @@ function Hint({ again, monitor_css }: { again: boolean; monitor_css: Rect }) {
       className="pointer-events-none absolute -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs text-white/90"
       style={{ left: monitor_css.x + monitor_css.w / 2, top: monitor_css.y + monitor_css.h - 48 }}
     >
-      {again
-        ? 'Drag again to translate more · Esc to close'
-        : 'Drag around the text · Esc to cancel'}
+      {again ? t('overlay.hintAgain') : t('overlay.hintFirst')}
     </div>
   );
 }

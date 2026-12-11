@@ -1,3 +1,5 @@
+import { getLanguage, type UiLang } from './i18n';
+
 /**
  * The languages offered in the UI. Codes are the core's canonical form
  * (src-tauri/src/translate/lang.rs): ISO 639-1, plus "zh-TW" for Traditional
@@ -79,12 +81,28 @@ export function normalizeLang(tag: string): string {
   return aliases[primary] ?? primary;
 }
 
-/** "Türkçe — Turkish", or the bare tag for anything not on the list. */
-export function languageLabel(tag: string): string {
+/**
+ * "Deutsch — German" in an English interface, "Deutsch — Almanca" in a Turkish
+ * one; the bare tag for anything not on the list.
+ */
+export function languageLabel(tag: string, uiLang: UiLang = getLanguage()): string {
   const code = normalizeLang(tag);
   const found = LANGUAGES.find((l) => l.code === code);
   if (!found) return tag;
-  return found.native === found.english ? found.native : `${found.native} — ${found.english}`;
+  const inUi = uiLang === 'en' ? found.english : (nameIn(uiLang, code) ?? found.english);
+  return found.native === inUi ? found.native : `${found.native} — ${inUi}`;
+}
+
+/** The language's name in `uiLang`, from the browser's own locale data. */
+function nameIn(uiLang: UiLang, code: string): string | null {
+  try {
+    const name = new Intl.DisplayNames([uiLang], { type: 'language' }).of(code);
+    if (!name || name === code) return null;
+    // Intl lower-cases some names ("almanca"); a list label starts upper-case.
+    return name.charAt(0).toLocaleUpperCase(uiLang) + name.slice(1);
+  } catch {
+    return null;
+  }
 }
 
 /** Short form for tight spaces: the language's own name. */

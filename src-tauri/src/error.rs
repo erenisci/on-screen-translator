@@ -13,6 +13,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::t;
+
 /// Stable, machine-readable. Must match `ErrorCode` in `src/lib/types.ts` and
 /// the table in docs/architecture/api.md.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,26 +80,48 @@ impl AppError {
     }
 
     pub fn internal(detail: impl Into<String>) -> Self {
-        Self::new(ErrorCode::Internal, "Something went wrong inside the app.")
-            .with_action("Try again. If it keeps happening, open the log from the tray menu.")
-            .with_detail(detail)
+        Self::new(
+            ErrorCode::Internal,
+            t(
+                "Something went wrong inside the app.",
+                "Uygulamanın içinde bir sorun oluştu.",
+            ),
+        )
+        .with_action(t(
+            "Try again. If it keeps happening, open the log from the tray menu.",
+            "Tekrar deneyin. Sürerse, simge menüsünden günlük klasörünü açın.",
+        ))
+        .with_detail(detail)
     }
 
     pub fn capture_failed(detail: impl Into<String>) -> Self {
-        Self::new(ErrorCode::CaptureFailed, "Couldn't capture the screen.")
-            // TD-07: exclusive fullscreen is the usual cause, and switching to
-            // borderless is the only thing the user can actually do about it.
-            .with_action(
-                "If a game or video player is running fullscreen, try borderless windowed mode.",
-            )
-            .with_detail(detail)
+        Self::new(
+            ErrorCode::CaptureFailed,
+            t("Couldn't capture the screen.", "Ekran görüntüsü alınamadı."),
+        )
+        // TD-07: exclusive fullscreen is the usual cause, and switching to
+        // borderless is the only thing the user can actually do about it.
+        .with_action(t(
+            "If a game or video player is running fullscreen, try borderless windowed mode.",
+            "Tam ekranda bir oyun ya da video oynatıcı varsa, kenarlıksız pencere moduna geçin.",
+        ))
+        .with_detail(detail)
     }
 
     /// Not every empty result is a failure: pointing at a blank area is normal
     /// use, so this stays a quiet, actionable message (FR-35).
     pub fn no_text_found() -> Self {
-        Self::new(ErrorCode::NoTextFound, "No text found in that selection.")
-            .with_action("Try selecting a slightly larger area.")
+        Self::new(
+            ErrorCode::NoTextFound,
+            t(
+                "No text found in that selection.",
+                "Seçilen alanda yazı bulunamadı.",
+            ),
+        )
+        .with_action(t(
+            "Try selecting a slightly larger area.",
+            "Biraz daha geniş bir alan seçmeyi deneyin.",
+        ))
     }
 
     /// Not implemented yet — used while a milestone is still open.
@@ -107,10 +131,14 @@ impl AppError {
     pub fn not_implemented(what: &str, milestone: &str) -> Self {
         Self::new(
             ErrorCode::Internal,
-            format!("{what} isn't implemented yet."),
+            t(
+                format!("{what} isn't implemented yet."),
+                format!("{what} henüz yapılmadı."),
+            ),
         )
-        .with_action(format!(
-            "This arrives in {milestone}. See docs/project/roadmap.md."
+        .with_action(t(
+            format!("This arrives in {milestone}. See docs/project/roadmap.md."),
+            format!("{milestone} ile gelecek. Bkz. docs/project/roadmap.md."),
         ))
         .with_detail(format!("unimplemented: {what} ({milestone})"))
     }
@@ -166,25 +194,42 @@ impl From<CaptureError> for AppError {
             // The user can act on these two, so they get their own copy.
             CaptureError::SelectionTooSmall => AppError::new(
                 ErrorCode::CaptureFailed,
-                "That selection was too small to read.",
+                t(
+                    "That selection was too small to read.",
+                    "Seçilen alan okunamayacak kadar küçük.",
+                ),
             )
-            .with_action("Drag a box around the text you want translated."),
+            .with_action(t(
+                "Drag a box around the text you want translated.",
+                "Çevirmek istediğiniz yazının çevresine bir kutu çizin.",
+            )),
 
             CaptureError::SelectionOutsideFrame => AppError::new(
                 ErrorCode::CaptureFailed,
-                "That selection is outside the captured screen.",
+                t(
+                    "That selection is outside the captured screen.",
+                    "Seçilen alan yakalanan ekranın dışında.",
+                ),
             )
-            .with_action("Press the hotkey again and reselect."),
+            .with_action(t(
+                "Press the hotkey again and reselect.",
+                "Kısayola yeniden basıp tekrar seçin.",
+            )),
 
             // TD-07: not "no text found" — we never saw the screen at all.
             err @ CaptureError::BlankFrame => AppError::new(
                 ErrorCode::CaptureFailed,
-                "Windows returned a black image of the screen.",
+                t(
+                    "Windows returned a black image of the screen.",
+                    "Windows ekranın siyah bir görüntüsünü verdi.",
+                ),
             )
-            .with_action(
+            .with_action(t(
                 "Press the hotkey again. If a game or video is in exclusive fullscreen, \
                  switch it to borderless windowed mode.",
-            )
+                "Kısayola yeniden basın. Tam ekranda bir oyun ya da video varsa \
+                 kenarlıksız pencere moduna geçin.",
+            ))
             .with_detail(err.to_string()),
 
             // The rest are environmental or our own bugs: one honest message,
@@ -208,22 +253,31 @@ impl From<crate::ocr::OcrError> for AppError {
             // place that installs it.
             OcrError::LanguageUnavailable { requested } => AppError::new(
                 ErrorCode::OcrLangMissing,
-                format!("Windows can't recognize text in \"{requested}\" yet."),
+                t(
+                    format!("Windows can't recognize text in \"{requested}\" yet."),
+                    format!("Windows henüz \"{requested}\" dilindeki yazıyı tanıyamıyor."),
+                ),
             )
-            .with_action(
+            .with_action(t(
                 "Install that language's text-recognition pack in Windows language settings, \
                  then try again.",
-            )
+                "Windows dil ayarlarından o dilin metin tanıma paketini yükleyip tekrar deneyin.",
+            ))
             .with_action_url(WINDOWS_LANGUAGE_SETTINGS),
 
             OcrError::NoLanguages => AppError::new(
                 ErrorCode::OcrLangMissing,
-                "Windows has no text-recognition pack installed.",
+                t(
+                    "Windows has no text-recognition pack installed.",
+                    "Windows'ta yüklü bir metin tanıma paketi yok.",
+                ),
             )
-            .with_action(
+            .with_action(t(
                 "Add a language with optical character recognition in Windows language settings, \
                  then try again.",
-            )
+                "Windows dil ayarlarından optik karakter tanıma özellikli bir dil ekleyip \
+                 tekrar deneyin.",
+            ))
             .with_action_url(WINDOWS_LANGUAGE_SETTINGS),
 
             // FR-35: pointing at a blank area is normal use, not an error.
@@ -231,16 +285,25 @@ impl From<crate::ocr::OcrError> for AppError {
 
             OcrError::ImageTooLarge { width, height, max } => AppError::new(
                 ErrorCode::OcrFailed,
-                "That selection is too large to read in one pass.",
+                t(
+                    "That selection is too large to read in one pass.",
+                    "Seçilen alan tek seferde okunamayacak kadar büyük.",
+                ),
             )
-            .with_action("Select a smaller area.")
+            .with_action(t("Select a smaller area.", "Daha küçük bir alan seçin."))
             .with_detail(format!("{width}x{height} exceeds the engine maximum {max}")),
 
             other => AppError::new(
                 ErrorCode::OcrFailed,
-                "Couldn't read the text in that selection.",
+                t(
+                    "Couldn't read the text in that selection.",
+                    "Seçilen alandaki yazı okunamadı.",
+                ),
             )
-            .with_action("Try again, or drag a slightly larger box around the text.")
+            .with_action(t(
+                "Try again, or drag a slightly larger box around the text.",
+                "Tekrar deneyin ya da yazının çevresine biraz daha geniş bir kutu çizin.",
+            ))
             .with_detail(other.to_string()),
         }
     }
@@ -262,47 +325,90 @@ pub fn translate_error(
 
     match err {
         TranslateError::Unconfigured(reason) => {
-            AppError::new(ErrorCode::ProviderUnconfigured, reason)
-                .with_action("Open Settings → Translation to finish setting it up.")
+            AppError::new(ErrorCode::ProviderUnconfigured, reason).with_action(t(
+                "Open Settings → Translation to finish setting it up.",
+                "Kurulumu tamamlamak için Ayarlar → Çeviri bölümünü açın.",
+            ))
         }
         TranslateError::Auth => AppError::new(
             ErrorCode::ProviderAuth,
-            format!("{name} didn't accept the API key."),
+            t(
+                format!("{name} didn't accept the API key."),
+                format!("{name} API anahtarını kabul etmedi."),
+            ),
         )
-        .with_action("Check the key in Settings → Translation, then use Test connection."),
+        .with_action(t(
+            "Check the key in Settings → Translation, then use Test connection.",
+            "Ayarlar → Çeviri'deki anahtarı kontrol edip \"Bağlantıyı test et\"e basın.",
+        )),
         TranslateError::QuotaExceeded if provider == ProviderId::MyMemory => AppError::new(
             ErrorCode::ProviderRateLimit,
-            "Today's free translation allowance is used up.",
+            t(
+                "Today's free translation allowance is used up.",
+                "Bugünkü ücretsiz çeviri hakkı doldu.",
+            ),
         )
-        .with_action(
+        .with_action(t(
             "Add your email in Settings → Translation to raise the free daily limit tenfold, \
              or try again tomorrow.",
-        ),
+            "Günlük ücretsiz sınırı on katına çıkarmak için Ayarlar → Çeviri'ye e-postanızı \
+             ekleyin ya da yarın tekrar deneyin.",
+        )),
         TranslateError::QuotaExceeded => AppError::new(
             ErrorCode::ProviderRateLimit,
-            format!("Your {name} quota is used up."),
+            t(
+                format!("Your {name} quota is used up."),
+                format!("{name} kotanız doldu."),
+            ),
         )
-        .with_action("Check your plan with the provider, or switch provider in Settings."),
+        .with_action(t(
+            "Check your plan with the provider, or switch provider in Settings.",
+            "Servisteki planınızı kontrol edin ya da Ayarlar'dan başka bir servis seçin.",
+        )),
         TranslateError::RateLimited => AppError::new(
             ErrorCode::ProviderRateLimit,
-            format!("{name} is getting too many requests right now."),
+            t(
+                format!("{name} is getting too many requests right now."),
+                format!("{name} şu anda çok fazla istek alıyor."),
+            ),
         )
-        .with_action("Wait a few seconds and select the text again."),
+        .with_action(t(
+            "Wait a few seconds and select the text again.",
+            "Birkaç saniye bekleyip yazıyı yeniden seçin.",
+        )),
         TranslateError::UnsupportedLanguage(_) => AppError::new(
             ErrorCode::ProviderUnavailable,
-            format!("{name} can't translate between these two languages."),
+            t(
+                format!("{name} can't translate between these two languages."),
+                format!("{name} bu iki dil arasında çeviri yapamıyor."),
+            ),
         )
-        .with_action("Pick another target language, or another provider in Settings."),
+        .with_action(t(
+            "Pick another target language, or another provider in Settings.",
+            "Başka bir hedef dil ya da Ayarlar'dan başka bir servis seçin.",
+        )),
         TranslateError::Network(_) => AppError::new(
             ErrorCode::ProviderUnavailable,
-            format!("Couldn't reach {name}."),
+            t(
+                format!("Couldn't reach {name}."),
+                format!("{name} servisine ulaşılamadı."),
+            ),
         )
-        .with_action("Check your internet connection, then select the text again."),
+        .with_action(t(
+            "Check your internet connection, then select the text again.",
+            "İnternet bağlantınızı kontrol edip yazıyı yeniden seçin.",
+        )),
         TranslateError::Http(_) | TranslateError::BadResponse(_) => AppError::new(
             ErrorCode::ProviderUnavailable,
-            format!("{name} didn't give a usable answer."),
+            t(
+                format!("{name} didn't give a usable answer."),
+                format!("{name} kullanılabilir bir yanıt vermedi."),
+            ),
         )
-        .with_action("Try again in a moment, or switch provider in Settings."),
+        .with_action(t(
+            "Try again in a moment, or switch provider in Settings.",
+            "Biraz sonra tekrar deneyin ya da Ayarlar'dan başka bir servis seçin.",
+        )),
     }
     .with_detail(detail)
 }
@@ -310,6 +416,64 @@ pub fn translate_error(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-0009: every user-facing error exists in Turkish, and is not just
+    /// the English copy.
+    #[test]
+    fn every_user_facing_error_is_translated() {
+        use crate::i18n::{with_lang, Lang};
+        use crate::translate::{ProviderId, TranslateError};
+
+        let build = || -> Vec<AppError> {
+            let mut all: Vec<AppError> = vec![
+                AppError::internal("x"),
+                AppError::capture_failed("x"),
+                AppError::no_text_found(),
+                CaptureError::SelectionTooSmall.into(),
+                CaptureError::SelectionOutsideFrame.into(),
+                CaptureError::BlankFrame.into(),
+                crate::ocr::OcrError::NoLanguages.into(),
+                crate::ocr::OcrError::LanguageUnavailable {
+                    requested: "ja".into(),
+                }
+                .into(),
+                crate::ocr::OcrError::ImageTooLarge {
+                    width: 1,
+                    height: 1,
+                    max: 1,
+                }
+                .into(),
+            ];
+            for err in [
+                TranslateError::Auth,
+                TranslateError::QuotaExceeded,
+                TranslateError::RateLimited,
+                TranslateError::UnsupportedLanguage("x".into()),
+                TranslateError::Network("x".into()),
+                TranslateError::Http(500),
+            ] {
+                all.push(translate_error(err, ProviderId::DeepL));
+            }
+            all.push(translate_error(
+                TranslateError::QuotaExceeded,
+                ProviderId::MyMemory,
+            ));
+            all
+        };
+
+        let english = with_lang(Lang::En, build);
+        let turkish = with_lang(Lang::Tr, build);
+        for (en, tr) in english.iter().zip(&turkish) {
+            assert!(!tr.message.is_empty());
+            assert_ne!(en.message, tr.message, "untranslated: {}", en.message);
+            assert_eq!(en.action.is_some(), tr.action.is_some());
+            if let (Some(a), Some(b)) = (&en.action, &tr.action) {
+                assert_ne!(a, b, "untranslated action: {a}");
+            }
+            // Codes are the machine contract and never change with language.
+            assert_eq!(en.code, tr.code);
+        }
+    }
 
     #[test]
     fn every_translation_error_names_an_action_and_hides_internals() {

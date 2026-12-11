@@ -143,6 +143,8 @@ export interface Settings {
   mymemoryEmail: string | null;
   startWithWindows: boolean;
   theme: ThemePreference;
+  /** 'system' follows the Windows display language (ADR-0009). */
+  uiLanguage: 'system' | 'en' | 'tr';
   logLevel: string;
 }
 

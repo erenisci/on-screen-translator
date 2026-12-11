@@ -16,6 +16,7 @@ use tracing::warn;
 use crate::capture::{geometry::Rect, MonitorInfo};
 use crate::error::{AppError, CommandResult};
 use crate::hotkey::{self, HotkeyResult, HotkeyState};
+use crate::i18n::t;
 use crate::protocol;
 use crate::session::{ResultStore, SessionStore};
 use crate::settings::{self, Settings};
@@ -185,6 +186,14 @@ pub fn save_settings(app: AppHandle, mut settings: Settings) -> CommandResult<Se
         .save()
         .map_err(|e| AppError::internal(format!("settings save failed: {e}")))?;
 
+    // The interface language applies live too: the tray menu and the
+    // Settings title switch now; other windows pick it up when next opened.
+    let before = crate::i18n::current();
+    if crate::i18n::apply(&settings.ui_language) != before {
+        crate::tray::refresh_text(&app);
+        windows_mgr::refresh_titles(&app);
+    }
+
     let _ = app.emit("otr://settings-changed", &settings);
     Ok(settings)
 }
@@ -215,9 +224,15 @@ pub fn set_provider_key(provider: String, key: String) -> CommandResult<()> {
         crate::secrets::set_key(id, &key)
     };
     result.map_err(|e| {
-        AppError::new(crate::error::ErrorCode::Internal, "Couldn't save the key.")
-            .with_action("Try again. Windows Credential Manager refused the write.")
-            .with_detail(e.to_string())
+        AppError::new(
+            crate::error::ErrorCode::Internal,
+            t("Couldn't save the key.", "Anahtar kaydedilemedi."),
+        )
+        .with_action(t(
+            "Try again. Windows Credential Manager refused the write.",
+            "Tekrar deneyin. Windows Kimlik Bilgileri Yöneticisi kaydı reddetti.",
+        ))
+        .with_detail(e.to_string())
     })
 }
 
@@ -269,9 +284,15 @@ pub async fn test_provider(provider: String) -> CommandResult<ProviderHealth> {
             },
             None => ProviderHealth {
                 ok: true,
-                message: format!(
-                    "Working — \"Good morning\" → \"{}\"",
-                    result.full_translation
+                message: t(
+                    format!(
+                        "Working — \"Good morning\" → \"{}\"",
+                        result.full_translation
+                    ),
+                    format!(
+                        "Çalışıyor — \"Good morning\" → \"{}\"",
+                        result.full_translation
+                    ),
                 ),
             },
         })
@@ -284,9 +305,15 @@ pub fn set_autostart(enabled: bool) -> CommandResult<bool> {
     let actual = crate::autostart::set(enabled).map_err(|e| {
         AppError::new(
             crate::error::ErrorCode::Internal,
-            "Couldn't change the startup setting.",
+            t(
+                "Couldn't change the startup setting.",
+                "Başlangıç ayarı değiştirilemedi.",
+            ),
         )
-        .with_action("Try again, or check Task Manager → Startup apps.")
+        .with_action(t(
+            "Try again, or check Task Manager → Startup apps.",
+            "Tekrar deneyin ya da Görev Yöneticisi → Başlangıç uygulamaları'na bakın.",
+        ))
         .with_detail(e)
     })?;
 
@@ -317,9 +344,12 @@ pub fn copy_to_clipboard(text: String) -> CommandResult<()> {
     crate::desktop::copy_text(&text).map_err(|e| {
         AppError::new(
             crate::error::ErrorCode::Internal,
-            "Couldn't copy to the clipboard.",
+            t("Couldn't copy to the clipboard.", "Panoya kopyalanamadı."),
         )
-        .with_action("Another app may be holding the clipboard. Try again.")
+        .with_action(t(
+            "Another app may be holding the clipboard. Try again.",
+            "Pano başka bir uygulama tarafından kullanılıyor olabilir. Tekrar deneyin.",
+        ))
         .with_detail(e)
     })
 }
@@ -372,7 +402,13 @@ pub fn get_app_info(app: AppHandle) -> CommandResult<AppInfo> {
     let hotkey = app.state::<HotkeyState>().active();
     let mut degraded_reasons = Vec::new();
     if hotkey.is_none() {
-        degraded_reasons.push("No global hotkey is registered.".to_string());
+        degraded_reasons.push(
+            t(
+                "No global hotkey is registered.",
+                "Genel bir kısayol kayıtlı değil.",
+            )
+            .to_string(),
+        );
     }
     Ok(AppInfo {
         version: app.package_info().version.to_string(),

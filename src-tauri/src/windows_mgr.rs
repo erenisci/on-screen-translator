@@ -9,6 +9,7 @@ use tauri::{AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::capture::geometry::place_beside;
 use crate::capture::{MonitorInfo, Rect};
+use crate::i18n::{self, t};
 
 pub const OVERLAY: &str = "overlay";
 pub const PANEL: &str = "panel";
@@ -30,6 +31,7 @@ pub fn open_overlay(app: &AppHandle, virtual_bounds: Rect) -> tauri::Result<()> 
 
     let window = WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("overlay.html".into()))
         .title("on-screen-translator")
+        .initialization_script(i18n::window_script())
         .decorations(false)
         .transparent(true)
         .always_on_top(true)
@@ -87,7 +89,8 @@ pub fn open_panel(app: &AppHandle, selection: Rect, monitors: &[MonitorInfo]) ->
     let window = match app.get_webview_window(PANEL) {
         Some(existing) => existing,
         None => WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("panel.html".into()))
-            .title("Translation")
+            .title(t("Translation", "Çeviri"))
+            .initialization_script(i18n::window_script())
             .decorations(false)
             .transparent(true)
             .always_on_top(true)
@@ -166,7 +169,8 @@ pub fn open_settings(app: &AppHandle) -> tauri::Result<()> {
     }
 
     let window = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App("settings.html".into()))
-        .title("on-screen-translator — Settings")
+        .title(settings_title())
+        .initialization_script(i18n::window_script())
         .inner_size(500.0, 760.0)
         .resizable(true)
         .minimizable(true)
@@ -176,6 +180,32 @@ pub fn open_settings(app: &AppHandle) -> tauri::Result<()> {
 
     window.set_min_size(Some(LogicalSize::new(420.0, 480.0)))?;
     Ok(())
+}
+
+fn settings_title() -> &'static str {
+    t(
+        "on-screen-translator — Settings",
+        "on-screen-translator — Ayarlar",
+    )
+}
+
+/// Window titles that are already on screen, after a language change.
+pub fn refresh_titles(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(SETTINGS) {
+        let _ = window.set_title(settings_title());
+    }
+}
+
+/// Minimizing Settings sends it to the tray: the window goes away and the tray
+/// icon is how it comes back. It is destroyed rather than hidden — a hidden
+/// window keeps a WebView2 process alive, which is exactly what the idle
+/// budget forbids (invariant 2). Nothing is lost: every setting is saved the
+/// moment it changes.
+pub fn settings_minimized_to_tray(window: &tauri::Window) {
+    if window.label() != SETTINGS || !window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let _ = window.destroy();
 }
 
 /// Give memory back once the app is idle again (NFR-P5).

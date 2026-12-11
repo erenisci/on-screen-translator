@@ -250,6 +250,6 @@ Windows, and `Ctrl+Alt+T` is `AltGr+T`, which types ₺ on the Turkish layout. v
 **What.** Every label, message and error in the UI is English. Language *names* are shown natively ("Türkçe").
 **Why it exists.** Localization was out of scope for v1.
 **Cost.** The people this tool is for are, by definition, reading a language they don't speak — the UI may be one.
-**Remediation.** Extract strings into a message table on the frontend and keep `AppError.message` keys rather than
-English sentences; ship Turkish first.
-**Status.** Open — next after v0.1.0.
+**Remediation.** Done differently than first planned — see
+[ADR-0009](../architecture/adr/0009-interface-language.md).
+**Status.** Resolved (2026-12-12) — English and Turkish, following the Windows display language by default.

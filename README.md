@@ -96,6 +96,8 @@ Logs live under **tray → Open log folder**. They contain timings, sizes and er
   re-reading the screen. Display mode: on the text, in the panel, or both.
 - **Tray-only and idle-cheap.** No taskbar entry, no timers, no background work. Optional start with Windows.
 - **Multi-monitor.** One physical-pixel coordinate space across the virtual desktop, negative origins included.
+  Verified on mixed DPI (100% + 150%, 125% + 100%) and across the boundary between monitors.
+- **English and Turkish interface.** Follows the Windows display language by default; switch in Settings.
 
 ## Translation providers
 
@@ -234,7 +236,6 @@ Tracked honestly in [docs/project/tech-debt.md](docs/project/tech-debt.md). The 
 
 - **Unsigned binary** — expect a SmartScreen prompt on first run (TD-03).
 - **The keyless default has a daily limit** and depends on a free third-party service (TD-02).
-- **The interface is English only**; language names are shown natively (TD-15).
 - **OCR accuracy is bounded by `Windows.Media.Ocr`** and by which recognizer languages are installed (TD-01).
 - **Exclusive-fullscreen games** may not be capturable; borderless windowed mode works (TD-07).
 
