@@ -2,7 +2,7 @@
 title: Progress
 discipline: project
 status: active
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Progress
@@ -15,7 +15,7 @@ updated: 2026-12-08
 **Stage:** usable. Install → hotkey → drag → read the translation over the original text, with no account and no
 key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
 **Version:** 1.0.0 (2026-12-11) — Turkish interface, minimize to tray, startup notices. Built by CI from the tag, like 0.1.0, 0.2.0 (default hotkey) and 0.2.1 (all-black grab)
-**Active milestone:** M7 — release. M1–M5 are done; M1 is verified on mixed DPI, including across the boundary.
+**Active milestone:** none — M1–M7 are done and 1.0.0 is out. M8 (trust and accuracy) has not started.
 
 340 tests pass: 110 TypeScript, 223 Rust unit (16 of them generate the TS types), 7 against the real OCR engine. 4 live tests against MyMemory are
 `#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
@@ -77,9 +77,8 @@ The grab on a 3840×1080 desktop takes 47–74 ms in a release build ([TD-12](pr
 
 ## In Progress
 
-**M6 — hardening.** Budgets above are met on this machine. Open: large-desktop grab, display-topology changes, the
-full [QA checklist](quality/qa-checklist.md).
-**M7 — release.** The installer is built and works; it has not been tried on a clean machine or published.
+Nothing in active development. Open from the [QA sign-off](quality/qa-checklist.md#sign-off) for 1.0.0: a
+clean-machine install, a reboot with autostart, the MSI, real provider keys, and the hotkey→overlay latency.
 
 ## Done (recent)
 
@@ -104,8 +103,7 @@ full [QA checklist](quality/qa-checklist.md).
 
 ## Blocked
 
-Nothing is blocked. Open decisions: [PRD Q2](product/prd.md#open-questions) (code signing vs. SmartScreen) and the
-default hotkey ([TD-14](project/tech-debt.md)).
+Nothing is blocked. Open decision: [PRD Q2](product/prd.md#open-questions) (code signing vs. SmartScreen).
 
 ## Next Up
 

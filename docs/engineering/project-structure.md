@@ -2,7 +2,7 @@
 title: Project Structure
 discipline: code
 status: active
-updated: 2026-11-16
+updated: 2026-12-11
 ---
 
 # Project Structure
@@ -24,14 +24,20 @@ on-screen-translator/
 │  │  ├─ Overlay.tsx             #   Phase machine: loading → selecting → working → result
 │  │  ├─ SelectionLayer.tsx      #   Drag rectangle + live size readout
 │  │  ├─ ResultLayer.tsx         #   Translated lines positioned at their bboxes
-│  │  └─ fitText.ts              #   The shrink → wrap → clip ladder (pure, tested)
+│  │  ├─ fitText.ts              #   The shrink → wrap → clip ladder (pure, tested)
+│  │  ├─ inkHeight.ts            #   Font size from the source's ink height (caps-only aware)
+│  │  └─ colors.ts               #   Text colour against the sampled background
 │  ├─ panel/                     #   Frameless always-on-top result panel
 │  │  └─ Panel.tsx
 │  ├─ settings/                  #   The small settings window
-│  │  └─ Settings.tsx
+│  │  ├─ Settings.tsx
+│  │  └─ hotkey.ts               #   Key event → accelerator string, for shortcut recording
 │  ├─ lib/
 │  │  ├─ ipc.ts                  #   The ONLY module that calls Tauri commands
 │  │  ├─ coords.ts               #   CSS px ↔ physical px. The conversion boundary. Pure, tested.
+│  │  ├─ i18n.ts                 #   Interface strings, English and Turkish (ADR-0009)
+│  │  ├─ languages.ts            #   Language list and labels for the pickers
+│  │  ├─ theme.ts                #   System/light/dark
 │  │  ├─ types.gen.ts            #   The IPC contract, generated from Rust by `cargo test` (ts-rs)
 │  │  └─ types.ts                #   Re-exports it, plus frontend-only names
 │  └─ styles/                    #   index.css — Tailwind v4 (@import, no JS config file)
@@ -72,6 +78,7 @@ on-screen-translator/
 │  │  ├─ protocol.rs             #   otr:// frame handler
 │  │  ├─ ipc.rs                  #   Tauri commands + events — the api.md contract
 │  │  ├─ error.rs                #   AppError, ErrorCode, user-facing messages
+│  │  ├─ i18n.rs                 #   Interface language; `t(en, tr)` at each message (ADR-0009)
 │  │  └─ logging.rs              #   tracing setup + the no-content rule
 │  ├─ tests/                     #   Integration tests. OCR fixtures are RENDERED here,
 │  │                             #   not committed as images (ADR-0005)

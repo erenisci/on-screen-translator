@@ -2,7 +2,7 @@
 title: Feature Specs
 discipline: product
 status: active
-updated: 2026-11-16
+updated: 2026-12-11
 ---
 
 # Feature Specs
@@ -48,10 +48,11 @@ updated: 2026-11-16
 
 **Behavior**
 
-- First run shows a one-time prompt, defaulting to **off**. The answer is stored; the prompt never repeats.
-- Enabled → a per-user registry Run entry (`HKCU`), pointing at the current executable with a `--autostart` flag.
-- With `--autostart`, the app skips the first-run prompt and shows no notification.
-- Disabling removes the entry entirely.
+- **Off** by default. First run opens Settings (it leads with how to use the app), where "Start with Windows" is one
+  toggle; there is no separate prompt.
+- Enabled → a per-user registry Run value (`HKCU`, named after the product) holding the quoted path of the current
+  executable. Started that way the app shows nothing but its tray icon — the same as any start with existing settings.
+- Disabling removes the value entirely; so does uninstalling (the NSIS uninstaller deletes it by name).
 
 **Edge cases**
 
@@ -142,8 +143,9 @@ updated: 2026-11-16
    engine reports one (FR-32). The Windows engine reports none, so v1 lines carry `null` (TD-09).
 4. **Assemble**: sort lines top-to-bottom, group into blocks by vertical gaps, and join into `full_text` with the
    paragraph structure preserved — because translation quality depends on sentence context, not stray fragments.
-5. **Resolve** the source language: the recognizer is chosen from the machine's own languages, or from the Settings
-   override, and the language actually used is what gets reported (FR-33, TD-10).
+5. **Resolve** the source language: the Settings override if set; otherwise detected from the recognized text
+   offline, with a re-read by the matching recognizer when one is installed; text too short to tell goes to the
+   provider as "auto" (FR-33, [ADR-0007](../architecture/adr/0007-source-language-from-the-text.md)).
 
 **Edge cases**
 
@@ -246,10 +248,13 @@ updated: 2026-11-16
 | Language    | Target language · Source language (Auto by default) · OCR languages installed |
 | Capture     | Hotkey · Result display mode                                              |
 | Translation | Provider · API key (per provider) · Test connection                       |
-| General     | Start with Windows · Theme (System/Light/Dark)                            |
+| General     | Interface language (Windows/English/Türkçe) · Start with Windows · Theme (System/Light/Dark) |
 
-- Changes apply immediately — the hotkey rebinds live, no restart (FR-60).
-- Persisted to a single JSON file under `%APPDATA%`; a corrupt file falls back to defaults with a warning (FR-61).
+- Changes apply immediately — the hotkey rebinds live, the interface language switches the window, tray menu and
+  title at once, no restart (FR-60, FR-65).
+- Minimizing sends the window to the tray: it is destroyed, not hidden, so nothing stays resident (FR-06).
+- Persisted to a single JSON file under `%APPDATA%`; a corrupt file falls back to defaults, opens Settings at startup
+  and says so in a notice until the next save (FR-61). A shortcut another app holds is noticed the same way.
 - API keys go to Windows Credential Manager, never to the JSON or the logs (FR-62).
 - "Test connection" reports success or the specific failure (FR-63).
 - No "check for updates", no "send diagnostics" — those don't exist here (FR-64).

@@ -2,7 +2,7 @@
 title: Testing Strategy
 discipline: quality
 status: active
-updated: 2026-11-16
+updated: 2026-12-11
 ---
 
 # Testing Strategy

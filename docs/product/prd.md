@@ -2,7 +2,7 @@
 title: Product Requirements Document
 discipline: product
 status: active
-updated: 2026-09-10
+updated: 2026-12-11
 ---
 
 # Product Requirements Document — on-screen-translator

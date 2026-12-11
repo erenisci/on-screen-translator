@@ -2,7 +2,7 @@
 title: QA Checklist
 discipline: quality
 status: active
-updated: 2026-09-10
+updated: 2026-12-11
 ---
 
 # QA Checklist
@@ -30,7 +30,7 @@ correctly, which is invisible on a machine already set to the author's language.
 - [ ] Installs cleanly on a machine **without** WebView2 present
 - [ ] Portable exe runs from a folder with no install
 - [ ] First launch: tray icon appears, **no** taskbar entry, **no** console window, not in `Alt+Tab`
-- [ ] First-run autostart prompt appears once, defaults to off, and never reappears after answering
+- [ ] First run opens Settings once; "Start with Windows" is off; later launches open nothing
 - [ ] Target language defaults to the **Windows display language** (verify on environment 3)
 - [ ] A translation works with **zero configuration** — no key, no account
 - [ ] Uninstall removes the app, the tray icon, and the autostart entry
@@ -81,8 +81,8 @@ correctly, which is invisible on a machine already set to the author's language.
 - [ ] Monospace / code recognizes acceptably
 - [ ] Selecting a blank area reports "no text found" and **keeps the overlay open**
 - [ ] A language whose pack isn't installed gives an actionable message + a link to Windows settings
-- [ ] The source language actually used is correct and shown in the panel (recognizer selection, not detection —
-      [TD-10](../project/tech-debt.md))
+- [ ] The source language actually used is correct and shown in the panel — detected from the text; a short label
+      goes to the provider as "auto" ([ADR-0007](../architecture/adr/0007-source-language-from-the-text.md))
 - [ ] Low-confidence results are visibly flagged, not presented as certain — **N/A for the v1 engine**, which
       reports no confidence at all ([TD-09](../project/tech-debt.md)). Check instead that nothing is flagged.
 
@@ -175,3 +175,7 @@ Measure, don't eyeball ([../product/requirements-nfr.md](../product/requirements
 Record for each release: date, version, environments used, and any item that failed with its issue link. A failed
 item is either fixed or explicitly accepted in [../project/tech-debt.md](../project/tech-debt.md) — never silently
 skipped.
+
+| Date       | Version | Environments | Not run / failed |
+| ---------- | ------- | ------------ | ---------------- |
+| 2026-12-11 | 1.0.0   | 1 and 2 (two monitors, 100/125/150% mixed, also left of and above the primary); Turkish Windows | Env 3 (clean VM) not available — install, WebView2-less install, display-language default unverified there. Not run: a real reboot, RDP, lock/unlock with the overlay open, Explorer restart, unplug/replug, exclusive-fullscreen game, DeepL/Google/LLM with real keys, the MSI, hotkey→overlay latency. Failed, then fixed: corrupt settings and a taken shortcut were only logged (now shown in Settings). Results: [../progress.md](../progress.md). |

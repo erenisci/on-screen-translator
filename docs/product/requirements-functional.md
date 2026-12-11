@@ -2,7 +2,7 @@
 title: Functional Requirements
 discipline: product
 status: active
-updated: 2026-11-16
+updated: 2026-12-11
 ---
 
 # Functional Requirements
@@ -25,7 +25,8 @@ IDs are stable; never renumber. Behaviour detail lives in [feature-specs.md](fea
 | FR-02 | The tray menu offers Capture, Settings, and Quit.                                                     | P0  | Each item performs its action; Quit terminates the process fully (no orphan).                    |
 | FR-03 | Left-clicking the tray icon triggers a capture; right-clicking opens the menu.                        | P1  | Both verified manually.                                                                          |
 | FR-04 | Only one instance may run. Launching a second focuses/notifies the first and exits.                   | P0  | Second launch leaves exactly one process and one tray icon.                                      |
-| FR-05 | The app can register itself to start with Windows, minimized to tray. Off by default; asked on first run. | P0  | Toggling in Settings adds/removes the run entry; after reboot the app is in the tray only.   |
+| FR-05 | The app can register itself to start with Windows, minimized to tray. Off by default; offered in the Settings window that opens on first run. | P0  | Toggling in Settings adds/removes the run entry; after reboot the app is in the tray only.   |
+| FR-06 | Minimizing the Settings window sends it to the tray — no taskbar entry; it reopens from the tray icon.  | P1  | After minimize, no taskbar button and no WebView2 process remain; the tray reopens it with every setting kept. |
 
 ### Hotkey
 
@@ -54,7 +55,7 @@ IDs are stable; never renumber. Behaviour detail lives in [feature-specs.md](fea
 | FR-30 | The selected region is cropped from the already-captured frame — the screen is **not** re-captured.                  | P0  | No second capture call in a trace; result reflects the frozen frame, not live screen.      |
 | FR-31 | Before OCR, the crop is pre-processed: upscale small regions, convert to grayscale, normalize contrast.              | P0  | Small (< 20 px tall) text is recognized **no worse** with pre-processing on. The stronger claim — materially better — is not yet demonstrated by any fixture ([TD-11](../project/tech-debt.md)). |
 | FR-32 | OCR returns, per recognized line: text, a bounding box in frame coordinates, and a confidence value **when the engine provides one**. | P0  | The overlay can position translated lines from the returned boxes. `Windows.Media.Ocr` provides no confidence, so v1 reports `null` ([TD-09](../project/tech-debt.md)). |
-| FR-33 | The source language is resolved automatically from the languages the machine is set up for; the user may override it in Settings. | P0  | The language actually used is shown in the result panel. This is recognizer selection, not text detection — see [TD-10](../project/tech-debt.md). |
+| FR-33 | The source language is detected from the recognized text, offline; the user may override it in Settings. | P0  | The language actually used is shown in the result panel. Text too short to tell is sent as "auto" and the provider decides — see [ADR-0007](../architecture/adr/0007-source-language-from-the-text.md). |
 | FR-34 | If the required OCR language pack is not installed, the app says so and links to the Windows setting — it does not fail silently. | P0 | Actionable message, not a generic error.                                        |
 | FR-35 | If no text is found, the user is told plainly and stays in the overlay to re-select.                                | P0  | Empty selection on a blank area shows "no text found", overlay stays open.                 |
 
@@ -63,7 +64,7 @@ IDs are stable; never renumber. Behaviour detail lives in [feature-specs.md](fea
 | ID    | Requirement                                                                                                       | Pri | Acceptance                                                                                |
 | ----- | ----------------------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------------------------- |
 | FR-40 | Extracted text is translated into the configured target language, defaulting to the Windows display language.      | P0  | On a Turkish Windows with no configuration, output is Turkish.                              |
-| FR-41 | The translation provider is selectable: LibreTranslate (keyless default), DeepL, Google, or an LLM endpoint.       | P0  | Each provider translates the same input successfully with a valid key.                      |
+| FR-41 | The translation provider is selectable: MyMemory (keyless default), LibreTranslate, DeepL, Google, or an LLM endpoint. | P0  | Each provider translates the same input successfully with a valid key. See [ADR-0006](../architecture/adr/0006-mymemory-keyless-default-and-block-batching.md). |
 | FR-42 | All lines of one capture are translated in a **single** provider request, not one request per line.                | P0  | One outbound request per capture, verified in logs.                                         |
 | FR-43 | If source and target language are the same, translation is skipped and the source is shown as-is.                  | P1  | No provider request is made.                                                                |
 | FR-44 | Provider failures (network, rate limit, bad key) surface a specific, actionable message and leave the OCR text available and copyable. | P0 | Pulling the network mid-capture still shows the extracted source text.       |
@@ -89,6 +90,7 @@ IDs are stable; never renumber. Behaviour detail lives in [feature-specs.md](fea
 | FR-62 | API keys are stored in Windows Credential Manager, never in the JSON file and never in logs.                  | P0  | Grep the settings file and logs for the key → no match. See [../operations/security.md](../operations/security.md). |
 | FR-63 | A "test connection" action validates the provider configuration and reports success or the specific failure.  | P1  | Wrong key reports "invalid credentials", not a generic error.                       |
 | FR-64 | The app ships with zero telemetry, analytics, or update pings.                                                | P0  | No outbound request occurs except a user-initiated translation or connection test.  |
+| FR-65 | The interface — every label, message and error — is available in English and Turkish, following the Windows display language by default and switchable in Settings. | P1 | On Turkish Windows the app is in Turkish with no configuration; switching applies at once. See [ADR-0009](../architecture/adr/0009-interface-language.md). |
 
 ## Deferred (P2)
 

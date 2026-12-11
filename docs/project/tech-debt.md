@@ -2,7 +2,7 @@
 title: Technical Debt Log
 discipline: project
 status: active
-updated: 2026-11-16
+updated: 2026-12-11
 ---
 
 # Technical Debt Log
@@ -77,7 +77,9 @@ process would blow that budget for a tool that's idle 99% of the time.
 **Remediation.** If measurement in M6 shows we miss the budget, keep the overlay created-but-hidden for a few
 minutes after use and tear it down on an idle timer — a middle path that costs idle RAM only right after use.
 Measure before optimizing.
-**Status.** Accepted; verify in M6.
+**Status.** Accepted. Memory side verified (2026-12-11): after 20 captures the working set returns to ~6 MB once
+the windows close, and no WebView2 process outlives them. The hotkey→overlay latency has not been measured end to end
+yet ([NFR-P1](../product/requirements-nfr.md#performance)); the grab alone is 47–74 ms (TD-12).
 
 ---
 
@@ -163,8 +165,10 @@ wrong, and a provider told the wrong source language translates worse. The user 
 is the v1 answer.
 **Remediation.** Either a small text-level detector run on `full_text` after recognition (cheap, no extra OCR
 pass), or scoring two recognizers when the result looks poor. Decide with real misses, not in the abstract.
-**Status.** Accepted for v1; [FR-33](../product/requirements-functional.md#ocr) overstates what ships and should be
-reworded at the next requirements pass. Related to [TD-05](#td-05--single-detected-language-per-capture).
+**Status.** Resolved (2026-12-08) by [ADR-0007](../architecture/adr/0007-source-language-from-the-text.md): the
+recognized text is run through an offline detector (`whatlang`), re-read with the matching recognizer when one is
+installed, and left to the provider ("auto") when the text is too short to tell. Related to
+[TD-05](#td-05--single-detected-language-per-capture), which still stands — one language per capture.
 
 ---
 
