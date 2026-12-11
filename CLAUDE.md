@@ -93,14 +93,16 @@ done.** CI runs on a single 100%-scaled virtual display, so a green build proves
 **It works end to end and installs.** Hotkey → frozen frame → drag → OCR → language detected from the text →
 MyMemory (keyless) → translation drawn over the original in its own background colour, plus a panel with copy and
 re-translate. Settings, autostart, Credential Manager, first-run flow all done. `npx tauri build` produces a 2.1 MB
-NSIS installer and a 3.1 MB MSI. 303 tests pass (97 TS, 191 Rust unit, 7 against the real OCR engine; 4 live
+NSIS installer and a 3.1 MB MSI. 307 tests pass (100 TS, 196 Rust unit, 7 against the real OCR engine; 4 live
 MyMemory tests `#[ignore]`d, passing). Release build: 17.9 MB idle, 0% idle CPU, OCR ~40 ms, MyMemory ~0.85 s.
 
 **Verified on real hardware:** two monitors, **both at 100%**, Turkish Windows. **Not verified:** a 150%-scaled
 monitor (the M1 "done when"), a reboot with autostart, a clean machine, DeepL/Google/LLM with real keys.
 
-**Next:** mixed-DPI check, a less contested default hotkey (TD-14), Turkish UI (TD-15), publish v0.1.0 (M7). The
-real app is driven end to end by `scripts/e2e-smoke.ps1` (screenshots, read by eye).
+**Released:** v0.1.0 is built by CI from its tag (`.github/workflows/release.yml`) and published on GitHub Releases.
+Every push runs `check.yml`. The real app is driven end to end by `scripts/e2e-smoke.ps1` (screenshots, read by eye).
+
+**Next:** mixed-DPI check, a less contested default hotkey (TD-14), Turkish UI (TD-15), ts-rs (TD-13).
 
 Commands: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run tauri dev`,
 and in `src-tauri/`: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt`.
