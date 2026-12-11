@@ -3,8 +3,10 @@
 # Shows a test window with known text over a neutral backdrop (so screenshots never
 # contain whatever else is on screen), presses the hotkey, drags a selection over
 # the text, and saves screenshots of each stage to -Out. Read them; nothing is
-# asserted automatically. Assumes the default hotkey (Ctrl+Shift+T) and a 1920x1080
-# primary monitor at 100%; -FormX can move the test window to another monitor.
+# asserted automatically. Assumes the default hotkey (Ctrl+Shift+T). -FormX/-FormY
+# are physical pixels, so -FormX can put the test window on another monitor or
+# across the boundary. For the mixed-DPI check, scale one monitor first:
+#   ./scripts/display-scale.ps1 -Device '\\.\DISPLAY2' -Percent 150
 #
 #   npx tauri build --debug --no-bundle
 #   ./scripts/e2e-smoke.ps1 -Exe src-tauri/target/debug/on-screen-translator.exe -Out $env:TEMP/otr-e2e -PanelShot
@@ -47,17 +49,20 @@ function Shot([string]$name, [int]$x, [int]$y, [int]$w, [int]$h) {
   $g.Dispose(); $bmp.Dispose()
 }
 
-# A neutral backdrop over the primary monitor: screenshots then contain only
-# the test window and the app, never whatever the user has open.
-$backdrop = New-Object System.Windows.Forms.Form
-$backdrop.FormBorderStyle = 'None'
-$backdrop.StartPosition = 'Manual'
-$backdrop.Location = New-Object System.Drawing.Point 0, 0
-$backdrop.Size = New-Object System.Drawing.Size 1920, 1080
-$backdrop.BackColor = [System.Drawing.Color]::FromArgb(70, 74, 82)
-$backdrop.TopMost = $true
-$backdrop.ShowInTaskbar = $false
-$backdrop.Show()
+# A neutral backdrop over every monitor: screenshots then contain only the test
+# window and the app, never whatever the user has open. One window per monitor —
+# a single window spanning monitors of different DPI gets resized by Windows.
+$backdrops = foreach ($screen in [System.Windows.Forms.Screen]::AllScreens) {
+  $b = New-Object System.Windows.Forms.Form
+  $b.FormBorderStyle = 'None'
+  $b.StartPosition = 'Manual'
+  $b.BackColor = [System.Drawing.Color]::FromArgb(70, 74, 82)
+  $b.TopMost = $true
+  $b.ShowInTaskbar = $false
+  $b.Show()
+  $b.Bounds = $screen.Bounds
+  $b
+}
 [System.Windows.Forms.Application]::DoEvents()
 
 # A plain test window with known text, so every run reads the same thing.
@@ -116,7 +121,7 @@ Shot '4-after-esc' $sx $sy $sw $sh
 
 if ($PanelShot) { Shot 'panel' 1150 270 560 420 }
 $form.Close()
-$backdrop.Close()
+$backdrops | ForEach-Object { $_.Close() }
 if ($proc -and -not $KeepApp) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
 Get-Process -Name 'on-screen-translator' -ErrorAction SilentlyContinue | Select-Object Id, @{n='MB';e={[int]($_.WorkingSet64/1MB)}}
 "done"

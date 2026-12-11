@@ -115,7 +115,9 @@ green run on such a machine proves nothing about OCR.
 
 Everything involving a real screen, real windows, and a real mouse: [qa-checklist.md](qa-checklist.md), run per
 milestone and in full before a release. **Including at least one pass on a multi-monitor mixed-DPI machine** — the
-one environment that cannot be faked and where this project's worst bugs live.
+one environment that cannot be faked and where this project's worst bugs live. Two monitors are enough:
+`scripts/display-scale.ps1` sets either one to 125–200% (and back), and `scripts/e2e-smoke.ps1 -FormX` places the
+test window on either monitor or across the boundary.
 
 ## What we deliberately don't test
 
