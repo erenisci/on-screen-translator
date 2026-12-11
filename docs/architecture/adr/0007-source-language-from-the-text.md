@@ -9,7 +9,7 @@ date: 2026-12-08
 
 ## Status
 
-Accepted — 2026-12-08. Builds on [ADR-0002](0002-windows-ocr-first.md) and [TD-10](../../project/tech-debt.md).
+Accepted — 2026-12-08. Builds on [ADR-0002](0002-ocr-engine.md) and [TD-10](../../project/tech-debt.md).
 
 ## Context
 

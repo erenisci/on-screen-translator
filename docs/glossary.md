@@ -2,7 +2,7 @@
 title: Glossary
 discipline: knowledge
 status: active
-updated: 2026-09-10
+updated: 2026-12-11
 ---
 
 # Glossary

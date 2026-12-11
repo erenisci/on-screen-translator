@@ -2,7 +2,7 @@
 title: Security Guidelines
 discipline: ops
 status: active
-updated: 2026-11-16
+updated: 2026-12-10
 ---
 
 # Security Guidelines

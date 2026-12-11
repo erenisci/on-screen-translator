@@ -2,7 +2,7 @@
 title: IPC Contract
 discipline: code
 status: active
-updated: 2026-11-16
+updated: 2026-12-11
 ---
 
 # IPC Contract
