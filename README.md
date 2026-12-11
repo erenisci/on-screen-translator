@@ -237,7 +237,6 @@ Tracked honestly in [docs/project/tech-debt.md](docs/project/tech-debt.md). The 
 - **`Ctrl+Shift+T` collides with "reopen closed tab"** in browsers; rebind it in Settings (TD-14).
 - **The interface is English only**; language names are shown natively (TD-15).
 - **OCR accuracy is bounded by `Windows.Media.Ocr`** and by which recognizer languages are installed (TD-01).
-- **Mixed-DPI setups** are designed for and unit-tested, but not yet verified on a 150%-scaled monitor.
 - **Exclusive-fullscreen games** may not be capturable; borderless windowed mode works (TD-07).
 
 Roadmap: [docs/project/roadmap.md](docs/project/roadmap.md).

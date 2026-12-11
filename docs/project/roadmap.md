@@ -33,11 +33,10 @@ builds a walking skeleton straight through the riskiest path, and the polish com
 **Done when** — a box drawn on a 150%-scaled monitor produces a crop containing exactly what was inside it, and the
 same holds on a 100% secondary monitor and across the boundary between them.
 
-**Status** — `verified on two monitors, not on mixed DPI` (2026-12-08). The overlay renders the frozen frame at
-1:1, and selections on both monitors of a two-monitor desktop (both 100%) crop exactly the drawn box — checked in
-the log against the drag coordinates, and by the recognized text. **A 150%-scaled monitor has still not been
-tested**, which is the "done when" above; the scale-factor half of the coordinate model remains unit-tested, not
-proven ([definition-of-done.md](definition-of-done.md)).
+**Status** — `done` (2026-12-11). On real hardware with the released v0.1.0 exe: a 150% secondary monitor beside a
+100% primary, a 125% primary beside a 100% secondary, and a selection across the 100/150 boundary all crop exactly
+the dragged rectangle in physical pixels (checked in the log against the drag coordinates) and draw the translation
+exactly over the source. Repeatable with `scripts/display-scale.ps1` and `scripts/e2e-smoke.ps1`.
 
 ---
 
@@ -177,7 +176,7 @@ a large-desktop grab measurement, display-topology changes, the full QA checklis
 
 **Depends on** — M6.
 **Status** — `in progress` (2026-12-11). `check.yml` and `release.yml` exist; v0.1.0 is tagged and built by CI.
-Not done from the checklist: a clean-machine VM install, the mixed-DPI check, and a network trace.
+Not done from the checklist: a clean-machine VM install and a network trace.
 
 ---
 

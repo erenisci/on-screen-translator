@@ -14,9 +14,8 @@ updated: 2026-12-08
 
 **Stage:** usable. Install → hotkey → drag → read the translation over the original text, with no account and no
 key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
-**Version:** 0.1.0 (unreleased — the installer exists, nothing is published)
-**Active milestone:** M6/M7 — hardening and release. M2–M5 are done; M1 is verified on two monitors at 100% but
-**not** on mixed DPI.
+**Version:** 0.1.0 — released on GitHub (2026-12-11), built by CI from the tag
+**Active milestone:** M7 — release. M1–M5 are done; M1 is verified on mixed DPI, including across the boundary.
 
 307 tests pass: 100 TypeScript, 196 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
 `#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
@@ -40,9 +39,12 @@ Driven by `scripts/e2e-smoke.ps1` on a two-monitor desktop (both 100%), Turkish 
 | NSIS installer: silent install, run, silent uninstall   | Pass — per-user, no admin; Start menu link and uninstall entry created and removed |
 | Ten varied captures (2026-12-11): error, game UI, menu, long, 12 px; en/de/es/fr/tr sources; tr/en/de targets | Pass — all aligned and correct; menus now item by item |
 | PDFs in Edge: a dense serif paper abstract (en→tr), a slide title (tr→en) | Pass — one OCR slip ("best" → "bc") left the translation intact |
+| CI-built installer and portable exe: checksums, silent install, the ten captures again | Pass |
+| Mixed DPI (2026-12-11, released exe): 100% + 150%, 125% primary + 100%, and a selection across the 100/150 boundary | Pass — crop rect equals the drag in physical px on every monitor; translation drawn exactly over the source, one box spanning both monitors |
 
-**Not verified:** a 150%-scaled monitor; a reboot with autostart on; install on a clean machine; DeepL, Google and
-LLM providers with real keys (recorded responses only); the MSI installer.
+**Not verified:** a reboot with autostart on; install on a clean machine; DeepL, Google and LLM providers with real
+keys (recorded responses only); the MSI installer; 175%+ scaling and a monitor left of or above the primary
+(negative origin — unit-tested only).
 
 ## Measured
 
@@ -94,11 +96,9 @@ default hotkey ([TD-14](project/tech-debt.md)).
 
 ## Next Up
 
-1. **Mixed-DPI check** — select text on a 150%-scaled monitor and confirm the translation lands on it. This is the
-   last part of M1's "done when".
-2. **Install on a clean machine** from the NSIS installer, through SmartScreen, and run one capture.
-3. **Default hotkey** — decide whether to move off `Ctrl+Shift+T` ([TD-14](project/tech-debt.md)).
-4. **Turkish UI** ([TD-15](project/tech-debt.md)).
-5. **Publish v0.1.0** on GitHub Releases (M7) and wire `ts-rs` (TD-13).
+1. **Install on a clean machine** from the released installer, through SmartScreen, and run one capture.
+2. **Default hotkey** — decide whether to move off `Ctrl+Shift+T` ([TD-14](project/tech-debt.md)).
+3. **Turkish UI** ([TD-15](project/tech-debt.md)).
+4. Wire `ts-rs` and the CI type-drift check ([TD-13](project/tech-debt.md)).
 
 See [project/roadmap.md](project/roadmap.md) for the full milestone sequence.
