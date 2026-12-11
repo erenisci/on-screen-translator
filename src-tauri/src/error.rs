@@ -15,10 +15,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::i18n::t;
 
-/// Stable, machine-readable. Must match `ErrorCode` in `src/lib/types.ts` and
-/// the table in docs/architecture/api.md.
+/// Stable, machine-readable. Generated into `src/lib/types.gen.ts`; keep the
+/// table in docs/architecture/api.md in step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub enum ErrorCode {
     CaptureFailed,
     NoTextFound,
@@ -36,20 +37,24 @@ pub enum ErrorCode {
 /// What the frontend receives from every rejected command.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct AppError {
     pub code: ErrorCode,
     /// User-facing: what happened.
     pub message: String,
     /// User-facing: what to do about it.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub action: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub action_url: Option<String>,
     /// Technical context for the log. Never shown by default.
     ///
     /// MUST NOT contain an API key, captured text, image data, or a user path
     /// outside the app's own directory (docs/operations/logging.md).
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub detail: Option<String>,
 }
 

@@ -52,6 +52,17 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
 
+      - name: IPC types match the Rust definitions (TD-13)
+        # `cargo test` above regenerated src/lib/types.gen.ts from the Rust
+        # types. A diff means a Rust type changed and the TS side wasn't
+        # regenerated and committed with it.
+        shell: bash
+        run: |
+          git diff --exit-code -- src/lib/types.gen.ts || {
+            echo "::error file=src/lib/types.gen.ts::Stale. Run 'cargo test' in src-tauri and commit src/lib/types.gen.ts."
+            exit 1
+          }
+
       - name: Audit (warns, never blocks)
         continue-on-error: true
         run: npm audit --omit=dev

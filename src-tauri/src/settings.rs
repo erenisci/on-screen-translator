@@ -21,6 +21,7 @@ pub const DEFAULT_HOTKEY: &str = "Alt+Shift+T";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct Settings {
     pub schema_version: u32,
 
@@ -29,8 +30,10 @@ pub struct Settings {
     pub source_language: Option<String>,
 
     pub hotkey: String,
+    #[cfg_attr(test, ts(type = "'overlay' | 'panel' | 'both'"))]
     pub result_display_mode: String,
 
+    #[cfg_attr(test, ts(as = "crate::translate::ProviderId"))]
     pub provider: String,
     pub llm_endpoint: Option<String>,
     pub llm_model: Option<String>,
@@ -43,10 +46,12 @@ pub struct Settings {
     pub mymemory_email: Option<String>,
 
     pub start_with_windows: bool,
+    #[cfg_attr(test, ts(type = "'system' | 'light' | 'dark'"))]
     pub theme: String,
     /// "system" (follow Windows), "en" or "tr" (ADR-0009). Added after v0.2.1;
     /// a file without it follows Windows.
     #[serde(default = "default_ui_language")]
+    #[cfg_attr(test, ts(type = "'system' | 'en' | 'tr'"))]
     pub ui_language: String,
 
     pub log_level: String,
@@ -57,6 +62,7 @@ pub struct Settings {
     /// not strip a newer build's settings — the one behaviour that makes a
     /// rollback survivable (docs/operations/rollback.md).
     #[serde(flatten)]
+    #[cfg_attr(test, ts(skip))]
     pub extra: Map<String, Value>,
 }
 

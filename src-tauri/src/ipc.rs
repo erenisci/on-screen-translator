@@ -37,6 +37,7 @@ fn provider_id(raw: &str) -> CommandResult<ProviderId> {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct ProviderHealth {
     pub ok: bool,
     pub message: String,
@@ -44,6 +45,7 @@ pub struct ProviderHealth {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct CaptureFrameInfo {
     pub virtual_bounds: Rect,
     pub monitors: Vec<MonitorInfo>,
@@ -56,6 +58,7 @@ pub struct CaptureFrameInfo {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct AppInfo {
     pub version: String,
     pub hotkey: String,

@@ -70,6 +70,7 @@ features = [
 ]
 
 [dev-dependencies]
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
 # The fixture tests render their own text with GDI instead of checking
 # screenshots into the repo: a binary fixture can't be reviewed in a diff, and
 # one rendered here matches the machine's own fonts and DPI.

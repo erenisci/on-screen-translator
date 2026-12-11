@@ -10,9 +10,8 @@ updated: 2026-09-10
 > **Purpose.** What runs automatically, when, and what it gates.
 > **Related.** [deployment.md](deployment.md) · [../project/release-plan.md](../project/release-plan.md) · [../engineering/git-workflow.md](../engineering/git-workflow.md) · [env-vars.md](env-vars.md)
 
-> **Status:** implemented in `.github/workflows/` (2026-12-11), with three gaps against the design below: no
-> **type-drift** stage (ts-rs is not wired yet, [TD-13](../project/tech-debt.md)); **audit** runs `npm audit` only,
-> not `cargo audit`; and `check.yml` does not run a separate release compile — clippy already compiles everything.
+> **Status:** implemented in `.github/workflows/` (2026-12-11), with two gaps against the design below:
+> **audit** runs `npm audit` only, not `cargo audit`; and `check.yml` does not run a separate release compile — clippy already compiles everything.
 > `release.yml` also attaches the NSIS installer, which is the download the README points to.
 
 ## Pipeline Stages

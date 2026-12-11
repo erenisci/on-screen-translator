@@ -32,8 +32,8 @@ on-screen-translator/
 │  ├─ lib/
 │  │  ├─ ipc.ts                  #   The ONLY module that calls Tauri commands
 │  │  ├─ coords.ts               #   CSS px ↔ physical px. The conversion boundary. Pure, tested.
-│  │  └─ types.ts                #   The IPC contract. Hand-authored until ts-rs generation
-│  │                             #   lands with the Rust types, then becomes types.gen.ts
+│  │  ├─ types.gen.ts            #   The IPC contract, generated from Rust by `cargo test` (ts-rs)
+│  │  └─ types.ts                #   Re-exports it, plus frontend-only names
 │  └─ styles/                    #   index.css — Tailwind v4 (@import, no JS config file)
 │
 ├─ src-tauri/                    # Rust core — everything expensive
@@ -139,9 +139,9 @@ network ([../quality/testing-strategy.md](../quality/testing-strategy.md)).
 - **Folders** lowercase-kebab. **Rust files** `snake_case`. **React components** `PascalCase.tsx`. **Other TS**
   `camelCase.ts`. Details in [naming-conventions.md](naming-conventions.md).
 - **One trait per domain, in that domain's `mod.rs`.** Implementations are siblings.
-- **The IPC types live in one file.** Today that is `src/lib/types.ts`, hand-authored against
-  [../architecture/api.md](../architecture/api.md). Once the Rust types exist it becomes `types.gen.ts`, generated
-  via `ts-rs` with a CI drift check — at which point hand-editing it is a bug.
+- **The IPC types are defined once, in Rust.** `cargo test` writes them to `src/lib/types.gen.ts` via `ts-rs`
+  (test builds only — the derive never reaches the shipped binary); `src/lib/types.ts` re-exports them. CI fails when
+  the committed file differs from what the Rust types generate, so hand-editing it is a bug.
 - **Pure logic goes in its own module** (`geometry.rs`, `assemble.rs`, `coords.ts`, `fitText.ts`) precisely so it can
   be tested without a screen, a network, or a webview. These four files carry the highest bug risk in the project
   and the lowest testing cost — that is not a coincidence, it's the reason they're separated.
