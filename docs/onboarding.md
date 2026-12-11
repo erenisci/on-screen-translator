@@ -37,7 +37,7 @@ npm install
 npm run tauri dev
 ```
 
-The app starts into the tray — **there is no window**. That's correct. Press `Ctrl+Shift+T`.
+The app starts into the tray — **there is no window**. That's correct. Press `Alt+Shift+T`.
 
 ## Scaffolding (first time only)
 
@@ -55,7 +55,7 @@ aren't cosmetic, they're what make the pipeline testable without a screen and ke
 ## First Run
 
 1. `npm run tauri dev` → tray icon appears, no window.
-2. `Ctrl+Shift+T` → the screen freezes and dims.
+2. `Alt+Shift+T` → the screen freezes and dims.
 3. Drag a box around some text.
 4. The translation appears **over the original text**, and a panel opens with copyable source and translation.
 5. Drag again without pressing the hotkey. `Esc` to exit.

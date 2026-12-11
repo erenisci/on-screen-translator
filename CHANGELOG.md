@@ -8,6 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+### Changed
+
+- **The default shortcut is now `Alt+Shift+T`.** `Ctrl+Shift+T` is every browser's "reopen closed tab", and the app
+  took it over while running. Installs that already saved `Ctrl+Shift+T` keep it; change it in Settings → Shortcut.
+
 ## [0.1.0] - 2026-12-11
 
 The first release. Press a key, drag a box around any text on screen, and read it in your language — drawn over the

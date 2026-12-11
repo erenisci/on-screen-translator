@@ -15,7 +15,9 @@ use serde_json::{Map, Value};
 /// v2 (M3): the keyless default moved from LibreTranslate to MyMemory, and
 /// two provider fields were added. See `migrate`.
 pub const SCHEMA_VERSION: u32 = 2;
-pub const DEFAULT_HOTKEY: &str = "Ctrl+Shift+T";
+/// Not `Ctrl+Shift+T` (browsers' "reopen closed tab") — see ADR-0008. Existing
+/// settings keep whatever they saved; this applies to new installs.
+pub const DEFAULT_HOTKEY: &str = "Alt+Shift+T";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -432,6 +434,19 @@ mod tests {
         };
         settings.normalize();
         assert_eq!(settings.source_language, None);
+    }
+
+    #[test]
+    fn a_saved_hotkey_survives_a_change_of_default() {
+        // ADR-0008: v0.1.0 saved Ctrl+Shift+T; that user keeps it.
+        let raw = r#"{
+            "schemaVersion": 2, "targetLanguage": "tr", "sourceLanguage": null,
+            "hotkey": "Ctrl+Shift+T", "resultDisplayMode": "both",
+            "provider": "mymemory", "llmEndpoint": null, "llmModel": null,
+            "startWithWindows": false, "theme": "system", "logLevel": "info"
+        }"#;
+        assert_eq!(parse(raw).unwrap().hotkey, "Ctrl+Shift+T");
+        assert_eq!(Settings::default().hotkey, "Alt+Shift+T");
     }
 
     #[test]

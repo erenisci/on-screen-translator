@@ -64,7 +64,7 @@ updated: 2026-11-16
 
 ## F3 — Global hotkey
 
-**Summary.** One rebindable global shortcut, default `Ctrl+Shift+T`.
+**Summary.** One rebindable global shortcut, default `Alt+Shift+T` ([ADR-0008](../architecture/adr/0008-default-hotkey-alt-shift-t.md)).
 
 **Behavior**
 

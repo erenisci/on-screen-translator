@@ -237,9 +237,9 @@ from [ci-cd.md](../operations/ci-cd.md) so a mismatch fails the build.
 **Why it exists.** Chosen on paper as "T for translate, rare enough"; it is not rare in a browser.
 **Cost.** Someone who uses that browser shortcut loses it without being told why.
 **Remediation.** Settings records any combination with one keypress, and shows the hotkey in its "How to use" card.
-Consider a less common default (e.g. `Ctrl+Alt+T` is a terminal on some setups; `Win+Shift+T` is free) before
-v0.1.0.
-**Status.** Open.
+**Status.** Resolved (2026-12-11) — the default is `Alt+Shift+T` for new installs
+([ADR-0008](../architecture/adr/0008-default-hotkey-alt-shift-t.md)). `Win+Shift+T` turned out to be reserved by
+Windows, and `Ctrl+Alt+T` is `AltGr+T`, which types ₺ on the Turkish layout. v0.1.0 installs keep what they saved.
 
 ---
 

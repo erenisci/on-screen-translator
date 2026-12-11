@@ -68,7 +68,7 @@ machines where an untranslated foreign-language dialog is most likely to appear 
 2. **Expect a SmartScreen warning** — the binary is unsigned in v1 ([TD-03](../project/tech-debt.md)). "More info" →
    "Run anyway". This is documented in the README rather than hidden.
 3. Run the installer. No admin prompt.
-4. The app starts in the tray. Press `Ctrl+Shift+T`.
+4. The app starts in the tray. Press `Alt+Shift+T`.
 5. Optionally: enable start-with-Windows, choose a target language, add a provider key.
 
 ## Verification
