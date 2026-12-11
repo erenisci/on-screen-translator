@@ -17,7 +17,7 @@ key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
 **Version:** 0.2.0 — released on GitHub (2026-12-11), built by CI from the tag. 0.1.0 shipped the same day; 0.2.0 changed the default hotkey
 **Active milestone:** M7 — release. M1–M5 are done; M1 is verified on mixed DPI, including across the boundary.
 
-308 tests pass: 100 TypeScript, 197 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
+310 tests pass: 100 TypeScript, 199 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
 `#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
 
 ## Verified on the real app (2026-12-08)
@@ -40,6 +40,10 @@ Driven by `scripts/e2e-smoke.ps1` on a two-monitor desktop (both 100%), Turkish 
 | Ten varied captures (2026-12-11): error, game UI, menu, long, 12 px; en/de/es/fr/tr sources; tr/en/de targets | Pass — all aligned and correct; menus now item by item |
 | PDFs in Edge: a dense serif paper abstract (en→tr), a slide title (tr→en) | Pass — one OCR slip ("best" → "bc") left the translation intact |
 | CI-built installer and portable exe: checksums, silent install, the ten captures again | Pass |
+| v0.2.0 from CI: checksums, silent install with no settings file → `Alt+Shift+T` registered and saved, capture translated; 3 more install-and-capture rounds | Pass — one earlier round got an all-black grab (first capture after hours idle); not reproduced, now retried and reported |
+| Display scale changed while the app runs (100 → 150 → 100%) | Pass — each capture reads the new scale; crops exact |
+| Outbound connections over idle time and two captures | Pass — one endpoint, MyMemory's API host; nothing while idle |
+| Real screen content: a Turkish stream chat (tr→en), English game UI headers and hints (en→tr) | Pass — chat translated message by message; icons sometimes read as letters ("S", "n. m m") |
 | Mixed DPI (2026-12-11, released exe): 100% + 150%, 125% primary + 100%, and a selection across the 100/150 boundary | Pass — crop rect equals the drag in physical px on every monitor; translation drawn exactly over the source, one box spanning both monitors |
 
 **Not verified:** a reboot with autostart on; install on a clean machine; DeepL, Google and LLM providers with real
