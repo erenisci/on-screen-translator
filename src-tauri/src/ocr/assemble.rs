@@ -15,6 +15,9 @@ use super::OcrLine;
 /// height) and paragraph spacing.
 const BLOCK_GAP_RATIO: f64 = 0.75;
 
+/// A line longer than this is prose, not a menu item or a list entry.
+const LIST_ITEM_MAX_CHARS: usize = 40;
+
 /// A line that has already been mapped into virtual-desktop space.
 #[derive(Debug, Clone)]
 pub struct PositionedLine {
@@ -38,36 +41,85 @@ pub fn assemble(mut lines: Vec<PositionedLine>) -> (Vec<OcrLine>, String) {
 
     let gap_limit = (median_height(&lines) as f64 * BLOCK_GAP_RATIO).max(1.0);
 
-    let mut assembled: Vec<OcrLine> = Vec::with_capacity(lines.len());
-    let mut text = String::new();
-    let mut block_id = 0u32;
+    // Group by vertical gap.
+    let mut groups: Vec<Vec<PositionedLine>> = Vec::new();
     let mut previous_bottom: Option<i32> = None;
-
     for line in lines {
-        match previous_bottom {
-            None => {}
-            Some(bottom) if (line.bbox.y - bottom) as f64 > gap_limit => {
-                block_id += 1;
-                text.push_str("\n\n");
+        let starts_block = match previous_bottom {
+            None => true,
+            Some(bottom) => (line.bbox.y - bottom) as f64 > gap_limit,
+        };
+        previous_bottom = Some(line.bbox.bottom());
+        if starts_block {
+            groups.push(vec![line]);
+        } else if let Some(group) = groups.last_mut() {
+            group.push(line);
+        }
+    }
+
+    // A menu or a list is tightly spaced too, but each line is its own item:
+    // joined, "Open recent files Save as template" is translated as one
+    // run-on sentence and drawn in the narrowest item's box.
+    let blocks: Vec<Vec<PositionedLine>> = groups
+        .into_iter()
+        .flat_map(|group| {
+            if looks_like_a_list(&group) {
+                group.into_iter().map(|line| vec![line]).collect()
+            } else {
+                vec![group]
             }
+        })
+        .collect();
+
+    let mut assembled: Vec<OcrLine> = Vec::new();
+    let mut text = String::new();
+    for (block_id, block) in blocks.into_iter().enumerate() {
+        if block_id > 0 {
+            text.push_str("\n\n");
+        }
+        for (i, line) in block.into_iter().enumerate() {
             // Inside a block the lines are one paragraph, so they are joined
             // with a space rather than a newline: a provider translates a
             // sentence far better than it translates its halves.
-            Some(_) => text.push(' '),
+            if i > 0 {
+                text.push(' ');
+            }
+            text.push_str(&line.text);
+            assembled.push(OcrLine {
+                text: line.text,
+                bbox: line.bbox,
+                confidence: line.confidence,
+                block_id: block_id as u32,
+            });
         }
-
-        text.push_str(&line.text);
-        previous_bottom = Some(line.bbox.bottom());
-
-        assembled.push(OcrLine {
-            text: line.text,
-            bbox: line.bbox,
-            confidence: line.confidence,
-            block_id,
-        });
     }
 
     (assembled, text)
+}
+
+/// Short lines that each start like a new item, with nothing that marks a
+/// sentence carrying over. A wrapped sentence almost always continues on a
+/// line that starts in lower case ("...could not be saved, / because..."),
+/// or breaks after a comma or a hyphen, so prose stays one block. German
+/// capitalizes nouns, which is why line length is checked as well.
+fn looks_like_a_list(lines: &[PositionedLine]) -> bool {
+    if lines.len() < 2 {
+        return false;
+    }
+    let short = lines
+        .iter()
+        .all(|l| l.text.trim().chars().count() <= LIST_ITEM_MAX_CHARS);
+    let starts_like_an_item = lines.iter().all(|l| {
+        l.text.trim_start().chars().next().is_some_and(|c| {
+            c.is_uppercase()
+                || c.is_ascii_digit()
+                || matches!(c, '•' | '·' | '-' | '*' | '–' | '▸' | '►')
+        })
+    });
+    let carries_over = lines[..lines.len() - 1]
+        .iter()
+        .any(|l| l.text.trim_end().ends_with([',', '-', '–', ';']));
+    short && starts_like_an_item && !carries_over
 }
 
 /// Median rather than mean: one tall heading shouldn't move the gap limit for
@@ -189,5 +241,64 @@ mod tests {
             lines.iter().map(|l| l.block_id).collect::<Vec<_>>(),
             vec![0, 1, 2]
         );
+    }
+
+    #[test]
+    fn a_menu_is_split_into_one_block_per_item() {
+        let (lines, text) = assemble(vec![
+            line("Open recent files", 0, 0, 170, 18),
+            line("Save as template", 0, 22, 160, 18),
+            line("Print preview", 0, 44, 130, 18),
+            line("Export to PDF", 0, 66, 130, 18),
+        ]);
+        assert_eq!(
+            text,
+            "Open recent files\n\nSave as template\n\nPrint preview\n\nExport to PDF"
+        );
+        assert_eq!(
+            lines.iter().map(|l| l.block_id).collect::<Vec<_>>(),
+            vec![0, 1, 2, 3]
+        );
+    }
+
+    #[test]
+    fn wrapped_prose_stays_one_block() {
+        // Short lines, but the sentence carries over in lower case.
+        let (lines, _) = assemble(vec![
+            line("Your changes will be", 0, 0, 170, 18),
+            line("lost if you close", 0, 22, 150, 18),
+            line("without saving.", 0, 44, 140, 18),
+        ]);
+        assert!(lines.iter().all(|l| l.block_id == 0));
+    }
+
+    #[test]
+    fn capitalized_lines_that_break_after_a_comma_stay_one_block() {
+        let (lines, _) = assemble(vec![
+            line("Die Datei ist zu groß,", 0, 0, 190, 18),
+            line("Bitte Speicher freigeben", 0, 22, 200, 18),
+        ]);
+        assert!(lines.iter().all(|l| l.block_id == 0));
+    }
+
+    #[test]
+    fn long_capitalized_lines_are_prose_not_a_list() {
+        let (lines, _) = assemble(vec![
+            line(
+                "Die Datei konnte wegen fehlender Berechtigungen nicht",
+                0,
+                0,
+                480,
+                18,
+            ),
+            line(
+                "Gespeichert werden und bleibt deshalb unverändert offen",
+                0,
+                22,
+                490,
+                18,
+            ),
+        ]);
+        assert!(lines.iter().all(|l| l.block_id == 0));
     }
 }
