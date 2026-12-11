@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
 ### Changed
 
 - **The default shortcut is now `Alt+Shift+T`.** `Ctrl+Shift+T` is every browser's "reopen closed tab", and the app
