@@ -14,7 +14,7 @@ updated: 2026-12-08
 
 **Stage:** usable. Install → hotkey → drag → read the translation over the original text, with no account and no
 key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
-**Version:** 0.1.0 — released on GitHub (2026-12-11), built by CI from the tag
+**Version:** 0.2.0 — released on GitHub (2026-12-11), built by CI from the tag. 0.1.0 shipped the same day; 0.2.0 changed the default hotkey
 **Active milestone:** M7 — release. M1–M5 are done; M1 is verified on mixed DPI, including across the boundary.
 
 308 tests pass: 100 TypeScript, 197 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
