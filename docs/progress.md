@@ -17,7 +17,7 @@ key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
 **Version:** 0.1.0 — released on GitHub (2026-12-11), built by CI from the tag
 **Active milestone:** M7 — release. M1–M5 are done; M1 is verified on mixed DPI, including across the boundary.
 
-307 tests pass: 100 TypeScript, 196 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
+308 tests pass: 100 TypeScript, 197 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
 `#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
 
 ## Verified on the real app (2026-12-08)
@@ -97,8 +97,7 @@ default hotkey ([TD-14](project/tech-debt.md)).
 ## Next Up
 
 1. **Install on a clean machine** from the released installer, through SmartScreen, and run one capture.
-2. **Default hotkey** — decide whether to move off `Ctrl+Shift+T` ([TD-14](project/tech-debt.md)).
-3. **Turkish UI** ([TD-15](project/tech-debt.md)).
-4. Wire `ts-rs` and the CI type-drift check ([TD-13](project/tech-debt.md)).
+2. **Turkish UI** ([TD-15](project/tech-debt.md)).
+3. Wire `ts-rs` and the CI type-drift check ([TD-13](project/tech-debt.md)).
 
 See [project/roadmap.md](project/roadmap.md) for the full milestone sequence.

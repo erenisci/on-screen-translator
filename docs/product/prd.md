@@ -74,7 +74,7 @@ The must-have core. Each item has a functional requirement in
 
 1. **Tray-only background app** — no taskbar window, no console. One tray icon with: Capture, Settings, Quit.
 2. **Start with Windows** — opt-in on first run, toggleable in Settings, starts minimized to tray.
-3. **Global hotkey** (default `Ctrl+Shift+T`, rebindable) working from any focused app, including fullscreen.
+3. **Global hotkey** (default `Alt+Shift+T`, rebindable) working from any focused app, including fullscreen.
 4. **Lightshot-style capture overlay** — screen frozen to a still image, dimmed, drag a rectangle, live dimension
    readout, `Esc` cancels. Multi-monitor and per-monitor DPI correct.
 5. **OCR of the selected region** with automatic source-language detection and pre-processing (upscale, grayscale,

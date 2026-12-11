@@ -3,7 +3,7 @@
 # Shows a test window with known text over a neutral backdrop (so screenshots never
 # contain whatever else is on screen), presses the hotkey, drags a selection over
 # the text, and saves screenshots of each stage to -Out. Read them; nothing is
-# asserted automatically. Assumes the default hotkey (Ctrl+Shift+T). -FormX/-FormY
+# asserted automatically. Presses the hotkey from settings.json. -FormX/-FormY
 # are physical pixels, so -FormX can put the test window on another monitor or
 # across the boundary. For the mixed-DPI check, scale one monitor first:
 #   ./scripts/display-scale.ps1 -Device '\\.\DISPLAY2' -Percent 150
@@ -95,10 +95,24 @@ if (-not $NoLaunch) {
   Start-Sleep -Milliseconds 2500
 }
 
-# Ctrl+Shift+T
-[In]::Key(0x11, $false); [In]::Key(0x10, $false); [In]::Key(0x54, $false)
+# Press whatever hotkey the app is configured with (ADR-0008 changed the default).
+$cfgPath = "$env:APPDATA\on-screen-translator\settings.json"
+$hotkey = if (Test-Path $cfgPath) { ([IO.File]::ReadAllText($cfgPath).TrimStart([char]0xFEFF) | ConvertFrom-Json).hotkey } else { 'Alt+Shift+T' }
+$vks = foreach ($part in $hotkey.Split('+')) {
+  switch -Regex ($part.Trim()) {
+    '^(Ctrl|Control|CommandOrControl|CmdOrCtrl)$' { [byte]0x11; break }
+    '^Shift$' { [byte]0x10; break }
+    '^(Alt|Option)$' { [byte]0x12; break }
+    '^(Super|Win|Meta|Cmd|Command)$' { [byte]0x5B; break }
+    '^(Key)?([A-Za-z0-9])$' { [byte][char]$Matches[2].ToUpper(); break }
+    '^Space$' { [byte]0x20; break }
+    default { throw "e2e-smoke can't press '$part' from hotkey '$hotkey'" }
+  }
+}
+foreach ($vk in $vks) { [In]::Key($vk, $false) }
 Start-Sleep -Milliseconds 60
-[In]::Key(0x54, $true); [In]::Key(0x10, $true); [In]::Key(0x11, $true)
+[array]::Reverse($vks)
+foreach ($vk in $vks) { [In]::Key($vk, $true) }
 Start-Sleep -Milliseconds 2500
 Shot '1-overlay' $sx $sy $sw $sh
 

@@ -12,7 +12,7 @@ updated: 2026-09-10
 
 ## Terms (A–Z)
 
-**Accelerator** — A hotkey string in Tauri's format, e.g. `Ctrl+Shift+T`. Stored in settings as `hotkey`.
+**Accelerator** — A hotkey string in Tauri's format, e.g. `Alt+Shift+T`. Stored in settings as `hotkey`.
 
 **Alignment (segment alignment)** — The mapping from translated segments back onto OCR line bounding boxes. When a
 provider merges, splits, or reorders segments, alignment fails, `alignmentOk` is `false`, and the app falls back to

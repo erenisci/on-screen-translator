@@ -347,7 +347,7 @@ function TextField({
  * it reports rather than what the user pressed.
  *
  * Recording a key press is both easier and less error-prone than asking
- * someone to type "Ctrl+Shift+T".
+ * someone to type "Alt+Shift+T".
  */
 function HotkeyField({
   current,

@@ -51,7 +51,7 @@ hardcoded default. The app is correct for the user before they open Settings
   "sourceLanguage": null,          // null = auto-detect (FR-33)
 
   // Capture
-  "hotkey": "Ctrl+Shift+T",        // Tauri accelerator string
+  "hotkey": "Alt+Shift+T",         // Tauri accelerator string
   "resultDisplayMode": "both",     // "overlay" | "panel" | "both"
 
   // Translation
@@ -80,7 +80,7 @@ file has found a bug.
 | ------------------- | --------------------------- | ----------------------------------------------------------------- |
 | `targetLanguage`    | **Windows display language** | The app should be right before it's configured                   |
 | `sourceLanguage`    | `null` (auto)               | The user shouldn't have to know what they're looking at           |
-| `hotkey`            | `Ctrl+Shift+T`              | "T" for translate; rare enough to avoid common conflicts          |
+| `hotkey`            | `Alt+Shift+T`               | "T" for translate; free in browsers and AltGr-safe ([ADR-0008](../architecture/adr/0008-default-hotkey-alt-shift-t.md)) |
 | `resultDisplayMode` | `both`                      | Shows the headline feature and the copyable text on first capture |
 | `provider`          | `mymemory`                  | Keyless, required for zero-config first run ([ADR-0006](../architecture/adr/0006-mymemory-keyless-default-and-block-batching.md)) |
 | `startWithWindows`  | `false`                     | Opt-in. An app that adds itself to startup uninvited is rude      |

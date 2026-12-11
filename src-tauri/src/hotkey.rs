@@ -54,7 +54,7 @@ fn parse(accelerator: &str) -> Result<Shortcut, String> {
     }
     // A modifier-less binding would hijack every keystroke in every app.
     if !trimmed.contains('+') {
-        return Err("A hotkey needs at least one modifier, for example Ctrl+Shift+T.".into());
+        return Err("A hotkey needs at least one modifier, for example Alt+Shift+T.".into());
     }
     Shortcut::from_str(trimmed).map_err(|e| format!("\"{trimmed}\" isn't a valid hotkey ({e})."))
 }

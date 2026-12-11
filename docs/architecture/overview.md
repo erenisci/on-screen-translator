@@ -84,7 +84,7 @@ sequenceDiagram
   participant E as ocr
   participant T as translate
 
-  U->>H: Ctrl+Shift+T
+  U->>H: Alt+Shift+T
   H->>C: read topology + grab virtual desktop (once)
   C-->>H: frame buffer (physical px)
   H->>O: create window, serve frame via otr://frame

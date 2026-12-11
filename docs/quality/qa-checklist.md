@@ -47,7 +47,7 @@ correctly, which is invisible on a machine already set to the author's language.
 
 ## Hotkey
 
-- [ ] Default `Ctrl+Shift+T` triggers from: Explorer, a browser, a fullscreen video, a game
+- [ ] Default `Alt+Shift+T` triggers from: Explorer, a browser, a fullscreen video, a game
 - [ ] Rebinding takes effect **immediately**, without restart
 - [ ] Rebinding survives a restart; the old binding no longer works
 - [ ] A conflicting binding shows an inline error and **keeps the previous binding** (never leaves the app unbound)

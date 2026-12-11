@@ -31,7 +31,7 @@ IDs are stable; never renumber. Behaviour detail lives in [feature-specs.md](fea
 
 | ID    | Requirement                                                                                            | Pri | Acceptance                                                                              |
 | ----- | ------------------------------------------------------------------------------------------------------ | --- | --------------------------------------------------------------------------------------- |
-| FR-10 | A global hotkey (default `Ctrl+Shift+T`) starts a capture from any focused application.                  | P0  | Works with Explorer, a browser, and a fullscreen game focused.                            |
+| FR-10 | A global hotkey (default `Alt+Shift+T`) starts a capture from any focused application.                  | P0  | Works with Explorer, a browser, and a fullscreen game focused.                            |
 | FR-11 | The hotkey is rebindable in Settings and persists across restarts.                                      | P0  | Rebind, restart, new binding still works; old binding does not.                           |
 | FR-12 | If the requested hotkey is already claimed by another process, registration fails **visibly**, keeping the previous binding. | P0 | Settings shows an inline error; the app does not silently end up with no hotkey. |
 

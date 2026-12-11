@@ -45,7 +45,7 @@ No account, no API key.
 
 | Step | Action                                                                                         |
 | ---- | ---------------------------------------------------------------------------------------------- |
-| 1    | Press **`Ctrl+Shift+T`** anywhere, or left-click the tray icon. The screen freezes.             |
+| 1    | Press **`Alt+Shift+T`** anywhere, or left-click the tray icon. The screen freezes.             |
 | 2    | Drag a box around the text.                                                                    |
 | 3    | Read the translation in place. Drag again to translate something else; **`Esc`** to finish.    |
 
@@ -60,7 +60,7 @@ again while it is running opens Settings.
 | "Windows can't read …" / a missing language      | Settings → **Add a language** → install the language with its *optical character recognition* feature |
 | "Today's free translation allowance is used up"  | Settings → Translation → add an email (raises MyMemory's daily limit 10×) or pick another service     |
 | "Couldn't reach MyMemory"                        | Check the connection. The recognized text stays in the panel, ready to copy                          |
-| `Ctrl+Shift+T` reopens a browser tab instead     | Settings → Shortcut → click the field and press another combination                                  |
+| The shortcut does nothing, or another app reacts | Settings → Shortcut → click the field and press another combination                                  |
 
 Logs live under **tray → Open log folder**. They contain timings, sizes and error codes — never captured text.
 
@@ -234,7 +234,6 @@ Tracked honestly in [docs/project/tech-debt.md](docs/project/tech-debt.md). The 
 
 - **Unsigned binary** — expect a SmartScreen prompt on first run (TD-03).
 - **The keyless default has a daily limit** and depends on a free third-party service (TD-02).
-- **`Ctrl+Shift+T` collides with "reopen closed tab"** in browsers; rebind it in Settings (TD-14).
 - **The interface is English only**; language names are shown natively (TD-15).
 - **OCR accuracy is bounded by `Windows.Media.Ocr`** and by which recognizer languages are installed (TD-01).
 - **Exclusive-fullscreen games** may not be capturable; borderless windowed mode works (TD-07).
