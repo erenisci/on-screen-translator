@@ -37,6 +37,11 @@ pub use http::{HttpRequest, HttpResponse, Transport, TransportError, UreqTranspo
 /// Every provider the app can talk to. The string form is what `settings.json`
 /// and the frontend use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "types.gen.ts", rename_all = "lowercase")
+)]
 pub enum ProviderId {
     MyMemory,
     LibreTranslate,
@@ -164,10 +169,9 @@ pub enum TranslateError {
 /// drawn over the union of those three lines. Translating line by line would
 /// both wreck the grammar and make alignment depend on the provider keeping
 /// line breaks it has no reason to keep (TD-06, ADR-0006).
-///
-/// Mirrors `TranslatedLine` in `src/lib/types.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct TranslatedLine {
     /// Physical pixels, virtual-desktop space.
     pub bbox: Rect,
@@ -185,9 +189,13 @@ pub struct TranslatedLine {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct Timings {
+    #[cfg_attr(test, ts(type = "number"))]
     pub ocr_ms: u64,
+    #[cfg_attr(test, ts(type = "number"))]
     pub translate_ms: u64,
+    #[cfg_attr(test, ts(type = "number"))]
     pub total_ms: u64,
 }
 
@@ -198,6 +206,7 @@ pub struct Timings {
 /// (invariant 9, FR-44).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct TranslateResult {
     /// What the text was treated as: the user's override, the language
     /// detected from the text, or `"auto"` when the provider was left to
@@ -216,6 +225,7 @@ pub struct TranslateResult {
     /// The text is already in the target language, so nothing was sent
     /// (FR-43).
     pub same_language: bool,
+    #[cfg_attr(test, ts(as = "ProviderId"))]
     pub provider: String,
     /// Set when translation failed. The source text above is still valid.
     pub error: Option<AppError>,

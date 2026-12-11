@@ -299,8 +299,11 @@ fn log_result(result: &TranslateResult, recognizer: &str, blocks: usize) {
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 struct ProgressEvent {
+    #[cfg_attr(test, ts(type = "'ocr' | 'translate'"))]
     stage: &'static str,
+    #[cfg_attr(test, ts(type = "number"))]
     elapsed_ms: u64,
 }
 

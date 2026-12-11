@@ -53,6 +53,7 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+          git diff --exit-code -- ../src/lib/types.gen.ts
 
       - name: Build
         run: npx tauri build

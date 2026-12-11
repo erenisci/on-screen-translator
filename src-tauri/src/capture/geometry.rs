@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 /// puts a monitor to the left of their primary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct Rect {
     pub x: i32,
     pub y: i32,

@@ -231,7 +231,9 @@ rather than a compile error — exactly the cost [ADR-0001](../architecture/adr/
 as the price of the two-language split.
 **Remediation.** Wire `ts-rs` to emit `types.gen.ts`, delete the hand-authored file, and add the CI drift check
 from [ci-cd.md](../operations/ci-cd.md) so a mismatch fails the build.
-**Status.** Open — do it before M3 adds the translation half of the contract, not after.
+**Status.** Resolved (2026-12-11). `cargo test` generates `src/lib/types.gen.ts` (derives behind `cfg(test)`, so the
+release binary carries none of it); `check.yml` and `release.yml` fail on a stale file. String fields that are
+really enums on the TS side (`provider`, `theme`, …) are typed through `#[ts(as/type)]`, so nothing got looser.
 
 ---
 

@@ -87,10 +87,9 @@ pub trait OcrEngine: Send + Sync {
 }
 
 /// One recognized line, positioned in virtual-desktop space.
-///
-/// Mirrors `OcrLine` in `src/lib/types.ts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct OcrLine {
     pub text: String,
     /// Physical pixels, virtual-desktop space. The overlay draws here.
@@ -105,6 +104,7 @@ pub struct OcrLine {
 /// The output of the whole OCR stage.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct OcrResult {
     pub lines: Vec<OcrLine>,
     /// Lines joined into paragraphs: blocks separated by a blank line, lines

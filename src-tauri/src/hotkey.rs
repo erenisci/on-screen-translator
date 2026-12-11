@@ -18,6 +18,7 @@ use crate::session::SessionStore;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
 pub struct HotkeyResult {
     pub ok: bool,
     /// The binding actually in effect — the previous one if registration failed.
