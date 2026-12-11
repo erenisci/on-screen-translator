@@ -176,7 +176,7 @@ by the next capture (verified 2026-12-11).
 **Done when** — a clean Windows VM goes from downloaded MSI to a working translation without touching a doc.
 
 **Depends on** — M6.
-**Status** — `in progress` (2026-12-11). `check.yml` and `release.yml` exist; v0.1.0 and v0.2.0 are tagged, built by CI and published.
+**Status** — `in progress` (2026-12-11). `check.yml` and `release.yml` exist; v0.1.0, v0.2.0 and v0.2.1 are tagged, built by CI and published.
 Not done from the checklist: a clean-machine VM install. Network check (2026-12-11): over idle time and two
 captures the process opened one remote endpoint, MyMemory's API host, and nothing else.
 

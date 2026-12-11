@@ -2477,7 +2477,7 @@ dependencies = [
 
 [[package]]
 name = "on-screen-translator"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "native-tls",
  "serde",
