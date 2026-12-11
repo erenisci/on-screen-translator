@@ -18,7 +18,7 @@ key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
 **Active milestone:** M6/M7 — hardening and release. M2–M5 are done; M1 is verified on two monitors at 100% but
 **not** on mixed DPI.
 
-303 tests pass: 97 TypeScript, 191 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
+307 tests pass: 100 TypeScript, 196 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
 `#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
 
 ## Verified on the real app (2026-12-08)
@@ -38,6 +38,8 @@ Driven by `scripts/e2e-smoke.ps1` on a two-monitor desktop (both 100%), Turkish 
 | Second launch                                            | Pass — one process, Settings opens                             |
 | Release build, same E2E run                              | Pass                                                          |
 | NSIS installer: silent install, run, silent uninstall   | Pass — per-user, no admin; Start menu link and uninstall entry created and removed |
+| Ten varied captures (2026-12-11): error, game UI, menu, long, 12 px; en/de/es/fr/tr sources; tr/en/de targets | Pass — all aligned and correct; menus now item by item |
+| PDFs in Edge: a dense serif paper abstract (en→tr), a slide title (tr→en) | Pass — one OCR slip ("best" → "bc") left the translation intact |
 
 **Not verified:** a 150%-scaled monitor; a reboot with autostart on; install on a clean machine; DeepL, Google and
 LLM providers with real keys (recorded responses only); the MSI installer.

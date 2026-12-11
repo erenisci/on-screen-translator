@@ -176,7 +176,8 @@ a large-desktop grab measurement, display-topology changes, the full QA checklis
 **Done when** — a clean Windows VM goes from downloaded MSI to a working translation without touching a doc.
 
 **Depends on** — M6.
-**Status** — `not started`
+**Status** — `in progress` (2026-12-11). `check.yml` and `release.yml` exist; v0.1.0 is tagged and built by CI.
+Not done from the checklist: a clean-machine VM install, the mixed-DPI check, and a network trace.
 
 ---
 
