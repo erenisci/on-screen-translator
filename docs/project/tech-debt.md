@@ -119,7 +119,9 @@ black rectangle. Investigate DXGI Desktop Duplication behaviour per case if it b
 
 ### TD-08 — No release automation beyond building
 
-**What.** M7 produces artifacts via GitHub Actions, but versioning, tagging, and release notes are manual.
+**What.** `release.yml` builds, checksums and drafts the release from the CHANGELOG on a `v*` tag, and refuses a
+tag that doesn't match the manifests. Bumping the version in three files, promoting the CHANGELOG and publishing
+the draft are manual.
 **Why it exists.** Right-sized for a solo maintainer with no release cadence yet
 ([NFR-C5](../product/requirements-nfr.md#constraints)).
 **Cost.** Manual steps drift and get skipped; the CHANGELOG rots first.
