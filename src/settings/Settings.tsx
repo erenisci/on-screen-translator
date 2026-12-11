@@ -67,6 +67,7 @@ export function SettingsWindow() {
 
   return (
     <div className="flex flex-col gap-4 p-4 text-sm">
+      <Notices settings={settings} />
       <HowTo hotkey={settings.hotkey} />
 
       {error ? (
@@ -180,6 +181,30 @@ export function SettingsWindow() {
       </Group>
 
       <About />
+    </div>
+  );
+}
+
+/** Anything that makes the app work less than fully — a settings file that
+ * had to be reset, no shortcut registered — stated where it can be fixed.
+ * Re-read on every change, so a fix clears its notice. */
+function Notices({ settings }: { settings: Settings }) {
+  const [reasons, setReasons] = useState<string[]>([]);
+  useEffect(() => {
+    getAppInfo()
+      .then((info) => setReasons(info.degradedReasons))
+      .catch(() => undefined);
+  }, [settings]);
+
+  if (reasons.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      className="flex flex-col gap-1 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-xs"
+    >
+      {reasons.map((reason) => (
+        <p key={reason}>{reason}</p>
+      ))}
     </div>
   );
 }

@@ -62,6 +62,12 @@ pub struct AppInfo {
     pub degraded_reasons: Vec<String>,
 }
 
+/// FR-61: set when this launch found the settings file unreadable and started
+/// on defaults. Shown in Settings until the user saves, which writes a good
+/// file again.
+#[derive(Default)]
+pub struct SettingsRecovered(pub std::sync::atomic::AtomicBool);
+
 pub fn emit_error(app: &AppHandle, error: &AppError) {
     let _ = app.emit("otr://error", error);
 }
@@ -185,6 +191,11 @@ pub fn save_settings(app: AppHandle, mut settings: Settings) -> CommandResult<Se
     settings
         .save()
         .map_err(|e| AppError::internal(format!("settings save failed: {e}")))?;
+    if let Some(recovered) = app.try_state::<SettingsRecovered>() {
+        recovered
+            .0
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+    }
 
     // The interface language applies live too: the tray menu and the
     // Settings title switch now; other windows pick it up when next opened.
@@ -401,11 +412,27 @@ pub fn quit_app(app: AppHandle) {
 pub fn get_app_info(app: AppHandle) -> CommandResult<AppInfo> {
     let hotkey = app.state::<HotkeyState>().active();
     let mut degraded_reasons = Vec::new();
+    let recovered = app
+        .try_state::<SettingsRecovered>()
+        .is_some_and(|r| r.0.load(std::sync::atomic::Ordering::Relaxed));
+    if recovered {
+        degraded_reasons.push(
+            t(
+                "Your settings file couldn't be read, so the defaults are in use. \
+                 The old file was kept as settings.corrupt.json.",
+                "Ayar dosyanız okunamadı, bu yüzden varsayılan ayarlar kullanılıyor. \
+                 Eski dosya settings.corrupt.json olarak saklandı.",
+            )
+            .to_string(),
+        );
+    }
     if hotkey.is_none() {
         degraded_reasons.push(
             t(
-                "No global hotkey is registered.",
-                "Genel bir kısayol kayıtlı değil.",
+                "No shortcut is registered — choose another one below. \
+                 The tray icon still works.",
+                "Kayıtlı bir kısayol yok — aşağıdan başka bir tane seçin. \
+                 Tepsi simgesi yine de çalışır.",
             )
             .to_string(),
         );

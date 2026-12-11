@@ -14,6 +14,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
   English and Turkish. "Interface language" in Settings follows Windows by default; changing it applies at once.
 - **Minimizing Settings sends it to the tray** instead of the taskbar. Open it again from the tray icon.
 
+### Fixed
+
+- A settings file that couldn't be read, or a shortcut already taken by another app, is now said in Settings —
+  it used to reach only the log. An unreadable settings file also opens Settings at startup.
+
 ## [0.2.1] - 2026-12-11
 
 ### Fixed

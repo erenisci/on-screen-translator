@@ -15,6 +15,9 @@ use windows::Win32::System::Registry::{
 };
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+/// Must equal `productName` in tauri.conf.json: the NSIS uninstaller deletes
+/// the `Run` value with that exact name, which is the only reason an uninstall
+/// doesn't leave a startup entry pointing at a deleted exe. Tested below.
 const VALUE_NAME: &str = "on-screen-translator";
 
 /// Turn autostart on or off, then report what the registry actually says.
@@ -139,5 +142,12 @@ mod tests {
     fn the_command_quotes_the_path() {
         let cmd = command().unwrap();
         assert!(cmd.starts_with('"') && cmd.ends_with('"'));
+    }
+
+    #[test]
+    fn the_run_value_is_named_after_the_product_so_uninstall_removes_it() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["productName"].as_str(), Some(VALUE_NAME));
     }
 }
