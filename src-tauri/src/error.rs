@@ -155,6 +155,9 @@ pub enum CaptureError {
 
     #[error("frame is {actual} bytes, expected {expected}")]
     FrameSizeMismatch { actual: usize, expected: usize },
+
+    #[error("the screen grab came back entirely black, twice")]
+    BlankFrame,
 }
 
 impl From<CaptureError> for AppError {
@@ -172,6 +175,17 @@ impl From<CaptureError> for AppError {
                 "That selection is outside the captured screen.",
             )
             .with_action("Press the hotkey again and reselect."),
+
+            // TD-07: not "no text found" — we never saw the screen at all.
+            err @ CaptureError::BlankFrame => AppError::new(
+                ErrorCode::CaptureFailed,
+                "Windows returned a black image of the screen.",
+            )
+            .with_action(
+                "Press the hotkey again. If a game or video is in exclusive fullscreen, \
+                 switch it to borderless windowed mode.",
+            )
+            .with_detail(err.to_string()),
 
             // The rest are environmental or our own bugs: one honest message,
             // with the specifics kept for the log.
@@ -370,6 +384,7 @@ mod tests {
             CaptureError::SelectionOutsideFrame,
             CaptureError::NoMonitors,
             CaptureError::EmptyDesktop,
+            CaptureError::BlankFrame,
         ] {
             let app: AppError = err.into();
             assert!(

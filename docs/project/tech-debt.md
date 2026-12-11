@@ -113,7 +113,9 @@ panel fallback.
 **Cost.** Gamers are a target persona ([PRD](../product/prd.md#target-users)) and this is exactly where they'd use it.
 **Remediation.** Detect the failure and tell the user to switch to borderless windowed mode, rather than showing a
 black rectangle. Investigate DXGI Desktop Duplication behaviour per case if it becomes a common complaint.
-**Status.** Accepted for v1; needs a good error message in M6.
+**Status.** Accepted for v1. Since 2026-12-11 an all-black grab is retried once and then reported as such, with the
+borderless-mode advice, instead of reaching OCR as a screen with no text. A frame that is black only on the monitor
+running the fullscreen app is still not detected.
 
 ---
 
