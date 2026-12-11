@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-11
+
 ### Fixed
 
 - If Windows hands back an all-black image of the screen, the app grabs it once more and, if it is still black, says
