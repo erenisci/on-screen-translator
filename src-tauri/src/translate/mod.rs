@@ -436,9 +436,10 @@ pub fn build_provider(
     let key = key.filter(|k| !k.trim().is_empty());
 
     if id.requires_key() && key.is_none() {
-        return Err(TranslateError::Unconfigured(format!(
-            "{} needs an API key.",
-            id.display_name()
+        let name = id.display_name();
+        return Err(TranslateError::Unconfigured(crate::i18n::t(
+            format!("{name} needs an API key."),
+            format!("{name} için bir API anahtarı gerekli."),
         )));
     }
 
@@ -459,10 +460,22 @@ pub fn build_provider(
         ProviderId::Google => Box::new(google::Google::new(transport, key.unwrap_or_default())),
         ProviderId::Llm => {
             let endpoint = settings.llm_endpoint.clone().ok_or_else(|| {
-                TranslateError::Unconfigured("The LLM endpoint has no URL set.".into())
+                TranslateError::Unconfigured(
+                    crate::i18n::t(
+                        "The AI model has no endpoint URL set.",
+                        "Yapay zeka modeli için adres girilmemiş.",
+                    )
+                    .into(),
+                )
             })?;
             let model = settings.llm_model.clone().ok_or_else(|| {
-                TranslateError::Unconfigured("The LLM endpoint has no model set.".into())
+                TranslateError::Unconfigured(
+                    crate::i18n::t(
+                        "The AI model has no model name set.",
+                        "Yapay zeka modeli için model adı girilmemiş.",
+                    )
+                    .into(),
+                )
             })?;
             Box::new(llm::Llm::new(transport, endpoint, model, key))
         }

@@ -44,6 +44,10 @@ pub struct Settings {
 
     pub start_with_windows: bool,
     pub theme: String,
+    /// "system" (follow Windows), "en" or "tr" (ADR-0009). Added after v0.2.1;
+    /// a file without it follows Windows.
+    #[serde(default = "default_ui_language")]
+    pub ui_language: String,
 
     pub log_level: String,
 
@@ -76,10 +80,15 @@ impl Default for Settings {
             // Opt-in. An app that adds itself to startup uninvited is rude.
             start_with_windows: false,
             theme: "system".to_string(),
+            ui_language: default_ui_language(),
             log_level: "info".to_string(),
             extra: Map::new(),
         }
     }
+}
+
+fn default_ui_language() -> String {
+    "system".to_string()
 }
 
 /// The user's Windows display language as a BCP-47 tag, e.g. "tr-TR" -> "tr".
@@ -236,6 +245,9 @@ impl Settings {
         }
         if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
             self.theme = defaults.theme.clone();
+        }
+        if !crate::i18n::SETTING_VALUES.contains(&self.ui_language.as_str()) {
+            self.ui_language = defaults.ui_language.clone();
         }
         // Custom endpoints are user-trusted but must still be TLS unless they
         // are on this machine (docs/operations/security.md).
@@ -434,6 +446,30 @@ mod tests {
         };
         settings.normalize();
         assert_eq!(settings.source_language, None);
+    }
+
+    #[test]
+    fn a_file_from_before_the_interface_language_follows_windows() {
+        let raw = r#"{
+            "schemaVersion": 2, "targetLanguage": "tr", "sourceLanguage": null,
+            "hotkey": "Alt+Shift+T", "resultDisplayMode": "both",
+            "provider": "mymemory", "llmEndpoint": null, "llmModel": null,
+            "startWithWindows": false, "theme": "system", "logLevel": "info"
+        }"#;
+        assert_eq!(parse(raw).unwrap().ui_language, "system");
+    }
+
+    #[test]
+    fn an_unknown_interface_language_is_reset() {
+        let mut settings = Settings {
+            ui_language: "klingon".into(),
+            ..Default::default()
+        };
+        settings.normalize();
+        assert_eq!(settings.ui_language, "system");
+        settings.ui_language = "tr".into();
+        settings.normalize();
+        assert_eq!(settings.ui_language, "tr");
     }
 
     #[test]

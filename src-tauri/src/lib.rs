@@ -9,6 +9,7 @@ pub mod capture;
 pub mod desktop;
 pub mod error;
 pub mod hotkey;
+pub mod i18n;
 pub mod ipc;
 pub mod logging;
 pub mod ocr;
@@ -56,10 +57,15 @@ pub fn run() {
             let sessions = ctx.app_handle().state::<SessionStore>();
             protocol::handle(&sessions, &request)
         })
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::Destroyed = event {
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::Destroyed => {
                 windows_mgr::trim_if_idle(window.app_handle(), window.label());
             }
+            // Minimizing Settings sends it to the tray, not the taskbar.
+            tauri::WindowEvent::Resized(_) => {
+                windows_mgr::settings_minimized_to_tray(window);
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             ipc::get_capture_frame,
@@ -90,6 +96,8 @@ pub fn run() {
 
             let loaded = settings::load();
             let first_run = loaded.outcome == settings::LoadOutcome::CreatedDefaults;
+            // Before anything with text is built: the tray menu, any window.
+            let ui_language = i18n::apply(&loaded.settings.ui_language);
             match &loaded.outcome {
                 settings::LoadOutcome::RecoveredFromCorrupt(reason) => {
                     // FR-61: start on defaults and say so, never crash and
@@ -140,6 +148,7 @@ pub fn run() {
             info!(
                 version = %handle.package_info().version,
                 hotkey_ok = result.ok,
+                ui_language = ui_language.code(),
                 "started"
             );
             Ok(())

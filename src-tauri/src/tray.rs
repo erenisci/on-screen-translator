@@ -14,6 +14,7 @@ use tauri::{
 use tracing::{info, warn};
 
 use crate::hotkey::{self, HotkeyState};
+use crate::i18n::t;
 use crate::windows_mgr;
 
 const ID_CAPTURE: &str = "capture";
@@ -21,7 +22,8 @@ const ID_SETTINGS: &str = "settings";
 const ID_LOGS: &str = "logs";
 const ID_QUIT: &str = "quit";
 
-pub fn build(app: &AppHandle) -> tauri::Result<()> {
+/// The menu, in the current interface language.
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     // Disabled: a label, so "which version is this?" has an answer without
     // opening anything.
     let version = MenuItem::with_id(
@@ -34,24 +36,40 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let capture = MenuItem::with_id(
         app,
         ID_CAPTURE,
-        "Translate text on screen",
+        t("Translate text on screen", "Ekrandaki yazıyı çevir"),
         true,
         None::<&str>,
     )?;
-    let settings = MenuItem::with_id(app, ID_SETTINGS, "Settings…", true, None::<&str>)?;
+    let settings = MenuItem::with_id(
+        app,
+        ID_SETTINGS,
+        t("Settings…", "Ayarlar…"),
+        true,
+        None::<&str>,
+    )?;
     let separator = PredefinedMenuItem::separator(app)?;
     // Error messages point here ("open the log from the tray menu"), so it
     // has to exist. The log holds shapes and timings only (invariant 5).
-    let logs = MenuItem::with_id(app, ID_LOGS, "Open log folder", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, ID_QUIT, "Quit", true, None::<&str>)?;
+    let logs = MenuItem::with_id(
+        app,
+        ID_LOGS,
+        t("Open log folder", "Günlük klasörünü aç"),
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, ID_QUIT, t("Quit", "Çıkış"), true, None::<&str>)?;
 
     let top = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(
+    Menu::with_items(
         app,
         &[
             &version, &top, &capture, &settings, &separator, &logs, &quit,
         ],
-    )?;
+    )
+}
+
+pub fn build(app: &AppHandle) -> tauri::Result<()> {
+    let menu = menu(app)?;
 
     TrayIconBuilder::with_id("main")
         .icon(
@@ -75,7 +93,25 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
 fn tooltip(app: &AppHandle) -> String {
     match app.try_state::<HotkeyState>().and_then(|s| s.active()) {
         Some(accelerator) => format!("on-screen-translator — {accelerator}"),
-        None => "on-screen-translator — no hotkey bound".to_string(),
+        None => t(
+            "on-screen-translator — no hotkey bound",
+            "on-screen-translator — kısayol atanmamış",
+        )
+        .to_string(),
+    }
+}
+
+/// Rebuild the menu and tooltip after the interface language changed.
+pub fn refresh_text(app: &AppHandle) {
+    use tauri::tray::TrayIconId;
+    if let Some(tray) = app.tray_by_id(&TrayIconId::new("main")) {
+        match menu(app) {
+            Ok(menu) => {
+                let _ = tray.set_menu(Some(menu));
+            }
+            Err(e) => warn!(error = %e, "tray_menu_rebuild_failed"),
+        }
+        let _ = tray.set_tooltip(Some(tooltip(app)));
     }
 }
 

@@ -8,6 +8,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+### Added
+
+- **Turkish interface.** Settings, the result panel, the overlay, the tray menu and every error message are in
+  English and Turkish. "Interface language" in Settings follows Windows by default; changing it applies at once.
+- **Minimizing Settings sends it to the tray** instead of the taskbar. Open it again from the tray icon.
+
 ## [0.2.1] - 2026-12-11
 
 ### Fixed

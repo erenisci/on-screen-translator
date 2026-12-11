@@ -13,6 +13,7 @@ import {
   testProvider,
   toAppError,
 } from '../lib/ipc';
+import { resolveUiLanguage, setLanguage, t, windowLanguage, type MessageKey } from '../lib/i18n';
 import { LANGUAGES, languageLabel, normalizeLang } from '../lib/languages';
 import { acceleratorFromEvent } from './hotkey';
 import type { AppError, ProviderId, Settings } from '../lib/types';
@@ -56,9 +57,13 @@ export function SettingsWindow() {
 
   if (!settings) {
     return (
-      <div className="p-4 text-sm opacity-70">{error ? error.message : 'Loading settings…'}</div>
+      <div className="p-4 text-sm opacity-70">{error ? error.message : t('settings.loading')}</div>
     );
   }
+
+  // ADR-0009: the interface language applies live. Set before the children
+  // render, so this whole render — and every later one — reads it.
+  setLanguage(resolveUiLanguage(settings.uiLanguage, windowLanguage().system));
 
   return (
     <div className="flex flex-col gap-4 p-4 text-sm">
@@ -71,8 +76,8 @@ export function SettingsWindow() {
         </div>
       ) : null}
 
-      <Group title="Language">
-        <Field label="Translate into">
+      <Group title={t('group.language')}>
+        <Field label={t('field.target')}>
           <LanguageSelect
             value={settings.targetLanguage}
             onChange={(targetLanguage) => {
@@ -80,7 +85,7 @@ export function SettingsWindow() {
             }}
           />
         </Field>
-        <Field label="Text on screen is in">
+        <Field label={t('field.source')}>
           <LanguageSelect
             value={settings.sourceLanguage}
             allowAuto
@@ -90,21 +95,21 @@ export function SettingsWindow() {
         {/* FR-34: surfaced here, before a capture fails. */}
         <p className="text-xs opacity-60">
           {ocrLanguages.length > 0
-            ? `Windows can read: ${ocrLanguages.map(languageLabel).join(', ')}. `
-            : 'Windows has no text-recognition language installed. '}
+            ? t('ocr.canRead', { list: ocrLanguages.map((code) => languageLabel(code)).join(', ') })
+            : t('ocr.none')}
           <button
             type="button"
             className="underline"
             onClick={() => void openExternal('ms-settings:regionlanguage').catch(() => undefined)}
           >
-            Add a language
+            {t('ocr.add')}
           </button>
         </p>
       </Group>
 
-      <Group title="Capture">
+      <Group title={t('group.capture')}>
         <HotkeyField current={settings.hotkey} onChanged={(hotkey) => patch({ hotkey })} />
-        <Field label="Show the translation">
+        <Field label={t('field.display')}>
           <select
             value={settings.resultDisplayMode}
             onChange={(e) =>
@@ -112,33 +117,46 @@ export function SettingsWindow() {
             }
             className={inputClass}
           >
-            <option value="both">On the text, and in a panel</option>
-            <option value="overlay">On the text only</option>
-            <option value="panel">In a panel only</option>
+            <option value="both">{t('display.both')}</option>
+            <option value="overlay">{t('display.overlay')}</option>
+            <option value="panel">{t('display.panel')}</option>
           </select>
         </Field>
       </Group>
 
-      <Group title="Translation">
-        <Field label="Service">
+      <Group title={t('group.translation')}>
+        <Field label={t('field.service')}>
           <select
             value={settings.provider}
             onChange={(e) => patch({ provider: e.target.value as ProviderId })}
             className={inputClass}
           >
-            <option value="mymemory">MyMemory — free, no key</option>
-            <option value="deepl">DeepL — your API key</option>
-            <option value="google">Google Cloud — your API key</option>
-            <option value="libretranslate">LibreTranslate — your server</option>
-            <option value="llm">AI model — OpenAI-compatible</option>
+            <option value="mymemory">{t('provider.mymemory')}</option>
+            <option value="deepl">{t('provider.deepl')}</option>
+            <option value="google">{t('provider.google')}</option>
+            <option value="libretranslate">{t('provider.libretranslate')}</option>
+            <option value="llm">{t('provider.llm')}</option>
           </select>
         </Field>
         <ProviderFields settings={settings} patch={patch} />
       </Group>
 
-      <Group title="General">
+      <Group title={t('group.general')}>
+        <Field label={t('field.uiLanguage')}>
+          <select
+            value={settings.uiLanguage}
+            onChange={(e) => patch({ uiLanguage: e.target.value as Settings['uiLanguage'] })}
+            className={inputClass}
+          >
+            <option value="system">{t('uiLanguage.system')}</option>
+            {/* Each language in its own name: someone who can't read the
+                current one must still find theirs. */}
+            <option value="en">English</option>
+            <option value="tr">Türkçe</option>
+          </select>
+        </Field>
         <Toggle
-          label="Start with Windows"
+          label={t('field.autostart')}
           checked={settings.startWithWindows}
           onChange={(enabled) => {
             // The core returns the state read back from the registry, not the
@@ -148,15 +166,15 @@ export function SettingsWindow() {
               .catch((thrown: unknown) => setError(toAppError(thrown)));
           }}
         />
-        <Field label="Theme">
+        <Field label={t('field.theme')}>
           <select
             value={settings.theme}
             onChange={(e) => patch({ theme: e.target.value as Settings['theme'] })}
             className={inputClass}
           >
-            <option value="system">Follow Windows</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
+            <option value="system">{t('theme.system')}</option>
+            <option value="light">{t('theme.light')}</option>
+            <option value="dark">{t('theme.dark')}</option>
           </select>
         </Field>
       </Group>
@@ -179,11 +197,9 @@ function About() {
   }, []);
 
   return (
-    <Group title="About">
+    <Group title={t('group.about')}>
       <p className="text-xs leading-relaxed opacity-70">
-        on-screen-translator{version ? ` ${version}` : ''} — free and open source (MIT). No account,
-        no ads, no tracking. The screen image never leaves this computer; only the recognized text
-        is sent, and only to the service chosen above.
+        {t('about.text', { version: version ? ` ${version}` : '' })}
       </p>
       <div className="flex items-center justify-between gap-3">
         <button
@@ -191,44 +207,43 @@ function About() {
           className="text-xs underline opacity-80"
           onClick={() => void openExternal(REPO_URL).catch(() => undefined)}
         >
-          Source code, help and updates
+          {t('about.source')}
         </button>
         <button
           type="button"
           className="rounded bg-black/10 px-2 py-0.5 hover:bg-black/20 dark:bg-white/10 dark:hover:bg-white/20"
           onClick={() => void quitApp().catch(() => undefined)}
         >
-          Quit the app
+          {t('about.quit')}
         </button>
       </div>
-      <p className="text-xs opacity-50">
-        Closing this window keeps the app running in the tray, ready for the shortcut.
-      </p>
+      <p className="text-xs opacity-50">{t('about.tray')}</p>
     </Group>
   );
 }
 
 const inputClass =
-  'w-60 rounded border border-black/15 bg-transparent px-2 py-1 dark:border-white/15 dark:bg-zinc-900';
+  'w-64 rounded border border-black/15 bg-transparent px-2 py-1 dark:border-white/15 dark:bg-zinc-900';
 
 /** The whole manual, where a first-time user will see it. */
 function HowTo({ hotkey }: { hotkey: string }) {
   return (
     <section className="rounded-lg bg-sky-500/10 px-3 py-2.5 text-xs leading-relaxed">
-      <p className="mb-1 text-sm font-semibold">How to use</p>
+      <p className="mb-1 text-sm font-semibold">{t('howto.title')}</p>
       <ol className="list-decimal pl-4">
         <li>
-          Press <Kbd>{hotkey}</Kbd> anywhere — or click the tray icon.
+          {t('howto.step1.before')}
+          <Kbd>{hotkey}</Kbd>
+          {t('howto.step1.after')}
         </li>
-        <li>Drag a box around the text you want to read.</li>
+        <li>{t('howto.step2')}</li>
         <li>
-          The translation appears on top of it. Press <Kbd>Esc</Kbd> to close.
+          {t('howto.step3.before')}
+          <Kbd>Esc</Kbd>
+          {t('howto.step3.after')}
         </li>
       </ol>
-      <p className="mt-1 opacity-70">
-        This window can be closed — the app keeps running in the tray. Find it again from the tray
-        icon (click ^ next to the clock if it's hidden).
-      </p>
+      <p className="mt-1 opacity-70">{t('howto.tray')}</p>
     </section>
   );
 }
@@ -294,7 +309,7 @@ function LanguageSelect({
       onChange={(e) => onChange(e.target.value === '' ? null : e.target.value)}
       className={inputClass}
     >
-      {allowAuto ? <option value="">Detect automatically</option> : null}
+      {allowAuto ? <option value="">{t('lang.auto')}</option> : null}
       {!known && value ? <option value={code}>{value}</option> : null}
       {LANGUAGES.map((language) => (
         <option key={language.code} value={language.code}>
@@ -375,7 +390,7 @@ function HotkeyField({
 
   return (
     <div className="flex flex-col gap-1">
-      <Field label="Shortcut">
+      <Field label={t('field.shortcut')}>
         <button
           type="button"
           onClick={() => {
@@ -395,7 +410,7 @@ function HotkeyField({
           }}
           className={`${inputClass} text-left ${recording ? 'ring-2 ring-sky-500' : ''}`}
         >
-          {recording ? 'Press the new shortcut…' : current}
+          {recording ? t('shortcut.recording') : current}
         </button>
       </Field>
       {message ? <p className="text-xs text-amber-600">{message}</p> : null}
@@ -403,10 +418,10 @@ function HotkeyField({
   );
 }
 
-const KEY_PAGES: Partial<Record<ProviderId, { label: string; url: string }>> = {
-  deepl: { label: 'Get a free DeepL API key', url: 'https://www.deepl.com/pro-api' },
-  google: { label: 'Get a Google Cloud key', url: 'https://cloud.google.com/translate' },
-  libretranslate: { label: 'Get a LibreTranslate key', url: 'https://portal.libretranslate.com' },
+const KEY_PAGES: Partial<Record<ProviderId, { label: MessageKey; url: string }>> = {
+  deepl: { label: 'keyPage.deepl', url: 'https://www.deepl.com/pro-api' },
+  google: { label: 'keyPage.google', url: 'https://cloud.google.com/translate' },
+  libretranslate: { label: 'keyPage.libretranslate', url: 'https://portal.libretranslate.com' },
 };
 
 function ProviderFields({
@@ -423,23 +438,20 @@ function ProviderFields({
     <>
       {provider === 'mymemory' ? (
         <>
-          <Field label="Your email (optional)">
+          <Field label={t('field.email')}>
             <TextField
               type="email"
               value={settings.mymemoryEmail}
               onCommit={(mymemoryEmail) => patch({ mymemoryEmail })}
-              placeholder="raises the daily limit"
+              placeholder={t('mymemory.placeholder')}
             />
           </Field>
-          <p className="text-xs opacity-60">
-            Free for about 5,000 characters a day. Adding an email raises that to 50,000; it is sent
-            to MyMemory only.
-          </p>
+          <p className="text-xs opacity-60">{t('mymemory.note')}</p>
         </>
       ) : null}
 
       {provider === 'libretranslate' ? (
-        <Field label="Server">
+        <Field label={t('field.server')}>
           <TextField
             type="url"
             value={settings.libretranslateEndpoint}
@@ -451,7 +463,7 @@ function ProviderFields({
 
       {provider === 'llm' ? (
         <>
-          <Field label="Endpoint">
+          <Field label={t('field.endpoint')}>
             <TextField
               type="url"
               value={settings.llmEndpoint}
@@ -459,11 +471,11 @@ function ProviderFields({
               placeholder="https://api.openai.com/v1"
             />
           </Field>
-          <Field label="Model">
+          <Field label={t('field.model')}>
             <TextField
               value={settings.llmModel}
               onCommit={(llmModel) => patch({ llmModel })}
-              placeholder="e.g. gpt-4o-mini"
+              placeholder={t('model.placeholder')}
             />
           </Field>
         </>
@@ -479,7 +491,7 @@ function ProviderFields({
             className="underline opacity-70"
             onClick={() => void openExternal(keyPage.url).catch(() => undefined)}
           >
-            {keyPage.label}
+            {t(keyPage.label)}
           </button>
         ) : null}
       </div>
@@ -510,7 +522,7 @@ function ProviderKeyField({ provider }: { provider: ProviderId }) {
       .then(() => {
         setIsSet(true);
         setDraft('');
-        setStatus('Key saved.');
+        setStatus(t('key.saved'));
       })
       .catch((thrown: unknown) => setStatus(toAppError(thrown).message));
   };
@@ -519,7 +531,7 @@ function ProviderKeyField({ provider }: { provider: ProviderId }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <Field label={optional ? 'API key (if needed)' : 'API key'}>
+      <Field label={optional ? t('key.labelOptional') : t('key.label')}>
         <input
           type="password"
           value={draft}
@@ -529,7 +541,7 @@ function ProviderKeyField({ provider }: { provider: ProviderId }) {
             if (e.key === 'Enter') e.currentTarget.blur();
           }}
           className={inputClass}
-          placeholder={isSet ? '•••••••• saved' : 'Paste your key'}
+          placeholder={isSet ? t('key.placeholderSaved') : t('key.placeholder')}
           autoComplete="off"
         />
       </Field>
@@ -541,12 +553,12 @@ function ProviderKeyField({ provider }: { provider: ProviderId }) {
             setProviderKey(provider, '')
               .then(() => {
                 setIsSet(false);
-                setStatus('Key removed.');
+                setStatus(t('key.removed'));
               })
               .catch((thrown: unknown) => setStatus(toAppError(thrown).message))
           }
         >
-          Remove saved key
+          {t('key.remove')}
         </button>
       ) : null}
       {status ? <p className="text-xs opacity-70">{status}</p> : null}
@@ -574,9 +586,9 @@ function TestButton({ provider }: { provider: ProviderId }) {
         }}
         className="rounded bg-black/10 px-2 py-0.5 hover:bg-black/20 disabled:opacity-50 dark:bg-white/10 dark:hover:bg-white/20"
       >
-        Test connection
+        {t('test.button')}
       </button>
-      {state === 'testing' ? <span className="opacity-60">Testing…</span> : null}
+      {state === 'testing' ? <span className="opacity-60">{t('test.running')}</span> : null}
       {state && state !== 'testing' ? (
         <span className={state.ok ? 'text-emerald-600' : 'text-amber-600'}>{state.message}</span>
       ) : null}
