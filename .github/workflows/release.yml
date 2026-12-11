@@ -1,0 +1,98 @@
+# On a v* tag: full check, build, checksums, and a DRAFT release.
+# The draft is deliberate: the maintainer downloads what CI built, installs it,
+# translates something, and only then publishes (docs/operations/ci-cd.md).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify version — the tag must match every manifest
+        run: |
+          v=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "::error::tag $GITHUB_REF_NAME does not match tauri.conf.json $v"; exit 1; }
+          test "$(node -p "require('./package.json').version")" = "$v" || { echo "::error::package.json is not $v"; exit 1; }
+          grep -q "^version = \"$v\"" src-tauri/Cargo.toml || { echo "::error::Cargo.toml is not $v"; exit 1; }
+          grep -q "^## \[$v\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no [$v] section"; exit 1; }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Full check
+        run: |
+          npm run format:check
+          npm run lint
+          npm run typecheck
+          npm test
+          cd src-tauri
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Build
+        run: npx tauri build
+
+      - name: Collect artifacts and checksums
+        run: |
+          mkdir out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/
+          cp src-tauri/target/release/bundle/msi/*.msi out/
+          cp src-tauri/target/release/on-screen-translator.exe "out/on-screen-translator_${VERSION}_x64-portable.exe"
+          cd out
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Release notes — the CHANGELOG section, after the install note
+        run: |
+          {
+            echo "## Install"
+            echo
+            echo "Download **\`on-screen-translator_${VERSION}_x64-setup.exe\`** below and run it — per-user, no admin rights."
+            echo
+            echo "The binary is **not code-signed yet**, so Windows SmartScreen will likely show *\"Windows protected your PC\"*."
+            echo "Choose **More info → Run anyway**. Checksums are in \`SHA256SUMS.txt\`."
+            echo
+            echo "The MSI installs per machine (admin). The portable exe runs without installing; it needs the WebView2 runtime,"
+            echo "which Windows 11 and most Windows 10 installs already have."
+            echo
+            awk -v ver="$VERSION" '
+              index($0, "## [" ver "]") == 1 { found = 1; next }
+              found && /^## \[/ { exit }
+              found { print }
+            ' CHANGELOG.md
+          } > notes.md
+          cat notes.md
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* \
+            --draft \
+            --title "on-screen-translator $GITHUB_REF_NAME" \
+            --notes-file notes.md
