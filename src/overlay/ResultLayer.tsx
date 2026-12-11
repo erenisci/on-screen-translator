@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { physicalToCssLength, physicalToCssRect, type OverlayView } from '../lib/coords';
 import { boxColors } from './colors';
 import { createCanvasMeasurer, DEFAULT_MIN_FONT_PX, fitText } from './fitText';
+import { fontPerInkPx } from './inkHeight';
 import type { TranslatedLine } from '../lib/types';
 
 interface ResultLayerProps {
@@ -56,11 +57,20 @@ export function ResultLayer({ lines, view }: ResultLayerProps) {
       // A source line's own height is the most honest starting font size —
       // the LINE's, not the block's: a three-line paragraph's box is three
       // lines tall, and sizing from it would draw the translation in 3x type.
-      const maxFontPx = Math.max(DEFAULT_MIN_FONT_PX, Math.floor(lineHeight_css * 0.82));
+      // The OCR height is ink height, which depends on whether the line has
+      // descenders — see inkHeight.ts.
+      const maxFontPx = Math.max(
+        DEFAULT_MIN_FONT_PX,
+        Math.floor(lineHeight_css * fontPerInkPx(line.source)),
+      );
 
       const fit = fitText(line.translated, {
         boxWidth: box_css.w,
-        boxHeight: box_css.h,
+        // The OCR box is ink-tall, not line-tall: a one-line box is shorter
+        // than one line of text at the size it was written in. Without this
+        // floor, the shrink step sizes every single line down to fit its own
+        // ink and "Error code: 0x80072EE7" comes out at 60% of the original.
+        boxHeight: Math.max(box_css.h, maxFontPx * LINE_HEIGHT),
         // Growth is allowed to three source lines beyond the block. Past that a
         // single translation would swallow the layout it is annotating.
         maxGrowHeight: box_css.h + lineHeight_css * 3,
