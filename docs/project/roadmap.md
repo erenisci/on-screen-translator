@@ -155,9 +155,11 @@ Test connection makes a real request; launching the app a second time opens Sett
 
 **Depends on** — M5.
 **Status** — `in progress`. Release build measured: 17.9 MB idle working set, 0 ms CPU over 10 s idle, OCR ~40 ms,
-MyMemory ~0.85 s; memory is handed back when the last window closes. Error taxonomy is wired end to end. Not done:
-a large-desktop grab measurement and the full QA checklist. Display-scale changes while the app runs are picked up
-by the next capture (verified 2026-12-11).
+MyMemory ~0.85 s; memory is handed back when the last window closes. Error taxonomy is wired end to end. The grab
+measures 47–74 ms on a 3840×1080 desktop (TD-12). Display-scale and layout changes while the app runs are picked up
+by the next capture, including a monitor left of or above the primary (verified 2026-12-11/12). 20 captures in a row:
+memory flat, back to ~6 MB when the windows close. Not done: the QA items that need a clean machine, a reboot, RDP
+or exclusive fullscreen.
 
 ---
 

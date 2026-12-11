@@ -17,7 +17,7 @@ key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
 **Version:** 0.2.1 — released on GitHub (2026-12-11), built by CI from the tag. 0.1.0 and 0.2.0 shipped the same day; 0.2.0 changed the default hotkey, 0.2.1 handles an all-black screen grab
 **Active milestone:** M7 — release. M1–M5 are done; M1 is verified on mixed DPI, including across the boundary.
 
-323 tests pass: 110 TypeScript, 206 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
+324 tests pass: 110 TypeScript, 207 Rust unit, 7 against the real OCR engine. 4 live tests against MyMemory are
 `#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
 
 ## Verified on the real app (2026-12-08)
@@ -45,10 +45,19 @@ Driven by `scripts/e2e-smoke.ps1` on a two-monitor desktop (both 100%), Turkish 
 | Outbound connections over idle time and two captures | Pass — one endpoint, MyMemory's API host; nothing while idle |
 | Real screen content: a Turkish stream chat (tr→en), English game UI headers and hints (en→tr) | Pass — chat translated message by message; icons sometimes read as letters ("S", "n. m m") |
 | Mixed DPI (2026-12-11, released exe): 100% + 150%, 125% primary + 100%, and a selection across the 100/150 boundary | Pass — crop rect equals the drag in physical px on every monitor; translation drawn exactly over the source, one box spanning both monitors |
+| Monitor moved left of the primary (x = −1920) and above it (y = −1080), app running | Pass — crops at x = −1685 and y = −805 equal the drag; translation drawn in place |
+| Turkish interface (2026-12-12): Settings, panel, overlay hints, errors; switched to English live | Pass — Settings and its title switch at once; tray menu rebuilt |
+| Minimize Settings | Pass — window destroyed, process stays in the tray at 6–7 MB |
+| 20 captures in a row | Pass — working set flat at 39–40 MB with the panel open, 5.8 MB once it closes; 78 ms CPU over the next idle minute; no errors |
+| Logs after those captures | Pass — no captured or translated text |
+| A DeepL key in Credential Manager, used by Test connection | Pass — "DeepL API anahtarını kabul etmedi"; the key appears in no file under `%APPDATA%\on-screen-translator` |
+| Corrupt settings file / shortcut taken by another app | Pass, after a fix — both now shown in Settings; a corrupt file opens Settings at startup |
+| Autostart: the `Run` command launched as Windows would; an entry from an old path | Pass — tray only, 17 MB; the stale path is re-pointed at start |
+| Uninstall with autostart on | Pass — the NSIS uninstaller removes the `Run` value (pinned by a test on the value name) |
 
 **Not verified:** a reboot with autostart on; install on a clean machine; DeepL, Google and LLM providers with real
-keys (recorded responses only); the MSI installer; 175%+ scaling and a monitor left of or above the primary
-(negative origin — unit-tested only).
+keys (recorded responses only — a rejected DeepL key is handled); the MSI installer; 175%+ scaling; RDP; a
+lock/unlock with the overlay open; exclusive-fullscreen games.
 
 ## Measured
 
@@ -64,7 +73,7 @@ Release build unless noted, 1920×1080 primary.
 | MyMemory round trip                   | 0.84–0.85 s       | network        | —                               |
 | Installer (NSIS / MSI)                | 2.1 MB / 3.1 MB   | —              | —                               |
 
-The grab on a large desktop ([TD-12](project/tech-debt.md)) is still unmeasured in a release build.
+The grab on a 3840×1080 desktop takes 47–74 ms in a release build ([TD-12](project/tech-debt.md)).
 
 ## In Progress
 

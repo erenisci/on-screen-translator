@@ -93,7 +93,7 @@ done.** CI runs on a single 100%-scaled virtual display, so a green build proves
 **It works end to end and installs.** Hotkey → frozen frame → drag → OCR → language detected from the text →
 MyMemory (keyless) → translation drawn over the original in its own background colour, plus a panel with copy and
 re-translate. Settings, autostart, Credential Manager, first-run flow all done. `npx tauri build` produces a 2.1 MB
-NSIS installer and a 3.1 MB MSI. 323 tests pass (110 TS, 206 Rust unit, 7 against the real OCR engine; 4 live
+NSIS installer and a 3.1 MB MSI. 324 tests pass (110 TS, 207 Rust unit, 7 against the real OCR engine; 4 live
 MyMemory tests `#[ignore]`d, passing). Release build: 17.9 MB idle, 0% idle CPU, OCR ~40 ms, MyMemory ~0.85 s.
 
 **Verified on real hardware:** two monitors at mixed DPI (100% + 150%, 125% + 100%, and a selection across the
