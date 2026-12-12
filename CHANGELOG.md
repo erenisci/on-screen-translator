@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-12
+
 ### Added
 
 - **Text size.** One setting (100–200%) enlarges both the translation drawn over the screen and the result panel.
