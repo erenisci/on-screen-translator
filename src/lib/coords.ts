@@ -27,6 +27,24 @@ export interface OverlayView {
   scaleFactor: number;
 }
 
+/**
+ * The ratio this webview really renders CSS pixels at.
+ *
+ * The core reports the overlay window's DPI scale. That is what WebView2
+ * *should* render at, and on every machine tested it is — but the page's
+ * `devicePixelRatio` is what it actually does, and the two can disagree
+ * (a WebView2 that didn't pick up the monitor's DPI; accessibility text
+ * scaling). When they do, converting with the reported number draws the
+ * frozen frame shrunk into the top-left corner and maps every drag to the
+ * wrong pixels — the screen looks smaller and the wrong area is read. The
+ * rendering ratio is the truth, so it wins; the reported one is a fallback
+ * for an unusable `devicePixelRatio`.
+ */
+export function overlayScale(reported: number, devicePixelRatio: number): number {
+  if (Number.isFinite(devicePixelRatio) && devicePixelRatio > 0) return devicePixelRatio;
+  return reported;
+}
+
 function assertUsableScale(scaleFactor: number): void {
   if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) {
     throw new RangeError(`scaleFactor must be a positive finite number, got ${scaleFactor}`);

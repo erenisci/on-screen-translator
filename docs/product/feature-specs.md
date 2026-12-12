@@ -94,8 +94,8 @@ updated: 2026-12-11
 1. On trigger, the Rust core reads the current monitor topology and captures the **entire virtual desktop once**
    into a single frame (FR-20). Topology is re-read every time — never cached across captures (NFR-R4).
 2. One borderless, always-on-top, click-through-disabled window is created spanning the virtual desktop bounds.
-   It renders the frozen frame at 1:1 physical pixels, with a dim scrim over everything.
-3. Drag draws a selection rectangle: the scrim is cleared inside it, a 1 px border marks it, and a readout shows
+   It renders the frozen frame at 1:1 physical pixels, undimmed, with a thin frame at the edge to say "selecting".
+3. Drag draws a selection rectangle: a light scrim dims everything outside it, a 1 px border marks it, and a readout shows
    `width × height` in physical pixels, flipped to stay on screen near the edges.
 4. Release ≥ 8×8 px runs the pipeline (F5). Release under that is treated as a mis-click and ignored (FR-25).
 5. `Esc` or right-click cancels: the window is destroyed, the frame buffer dropped, and focus returned to the
@@ -105,7 +105,9 @@ updated: 2026-12-11
 
 - All capture, crop, and OCR coordinates are **physical pixels in virtual-desktop space**, origin at the top-left
   of the virtual desktop (which can be negative on multi-monitor layouts).
-- The overlay window is created with per-monitor DPI awareness (`PerMonitorV2`) so the webview is never auto-scaled.
+- The process declares per-monitor DPI awareness (`PerMonitorV2`) in its embedded manifest (`src-tauri/app.manifest`),
+  so Windows never virtualizes its pixels or bitmap-scales its windows. The frame is sized by the webview's own
+  `devicePixelRatio` (`overlayScale` in `coords.ts`), which is what the webview actually renders at.
 - The frontend converts CSS pixels → physical pixels once, at the window's own scale factor, before sending a
   region to Rust. Nothing downstream re-scales. See [../architecture/system-design.md](../architecture/system-design.md).
 
@@ -203,6 +205,8 @@ updated: 2026-12-11
   3. if it still doesn't fit, clip with an ellipsis and expose the full text on hover.
 - The original frozen frame stays visible around the boxes, so layout context is preserved.
 - Starting a new drag clears the overlaid results and returns to `Selecting` (FR-26).
+- **Text size** (FR-66): above 100% the translation starts larger than the source text and its box may widen by up
+  to half the extra size; the fitting ladder still applies. `+` / `−` change it while the result is on screen.
 
 **Edge cases**
 
@@ -229,7 +233,9 @@ updated: 2026-12-11
 
 **Edge cases**
 
-- Text longer than the panel → the panel scrolls; it never grows past a sane maximum height.
+- The panel is sized to its text when it opens — taller for longer text, wider at a larger text size — up to 85% of
+  the monitor's height; beyond that it scrolls.
+- A− / A+ in the footer change the text size (FR-66); the whole panel scales with it.
 - Selection at a screen edge → the panel flips to the other side of the selection.
 - Re-translate with an unreachable provider → the existing translation stays on screen; the error is inline.
 
@@ -248,7 +254,12 @@ updated: 2026-12-11
 | Language    | Target language · Source language (Auto by default) · OCR languages installed |
 | Capture     | Hotkey · Result display mode                                              |
 | Translation | Provider · API key (per provider) · Test connection                       |
-| General     | Interface language (Windows/English/Türkçe) · Start with Windows · Theme (System/Light/Dark) |
+| Appearance  | Text size (100–200%) · Interface language (Windows/English/Türkçe) · Theme (System/Light/Dark, segmented) |
+| General     | Start with Windows                                                        |
+| About       | Version · Source code · Quit                                              |
+
+- Layout: each group is a card of rows — label and a one-line hint on the left, one control on the right; every
+  control is the same width and every button the same size.
 
 - Changes apply immediately — the hotkey rebinds live, the interface language switches the window, tray menu and
   title at once, no restart (FR-60, FR-65).

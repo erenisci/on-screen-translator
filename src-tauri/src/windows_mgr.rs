@@ -67,16 +67,58 @@ pub fn close_overlay(app: &AppHandle) {
     }
 }
 
-/// Logical size of the result panel.
-const PANEL_W: f64 = 440.0;
+/// Logical size of the result panel before anything is known about the text.
+const PANEL_W: f64 = 460.0;
 const PANEL_H: f64 = 340.0;
+
+/// Logical size of the result panel for this text at this text size.
+///
+/// The panel used to be a fixed 440×340, which left a paragraph scrolling in
+/// a box four lines tall. This estimates the height the two text blocks need
+/// — the panel's CSS is rem-based, so `text_scale` scales all of it — and
+/// clamps it to the monitor. An estimate is enough: each block still scrolls,
+/// and the panel can be resized by hand.
+pub fn panel_size(translation: &str, source: &str, text_scale: u32, max_h: f64) -> (f64, f64) {
+    let scale = f64::from(text_scale) / 100.0;
+    let total_chars = translation.chars().count() + source.chars().count();
+    let base_w = if total_chars > 400 { 560.0 } else { PANEL_W };
+    let w = (base_w * (1.0 + (scale - 1.0) * 0.6)).min(820.0);
+
+    // Text area: panel padding (12 px) and block padding (8 px), both sides.
+    let text_w = w - 40.0 * scale;
+    // Average glyph width is about half the font size in Segoe UI.
+    let lines = |text: &str, font_px: f64| -> f64 {
+        let per_line = (text_w / (font_px * 0.5)).max(10.0);
+        text.lines()
+            .map(|line| (line.chars().count() as f64 / per_line).ceil().max(1.0))
+            .sum::<f64>()
+    };
+    let translation_px = 16.0 * scale; // text-base
+    let source_px = 14.0 * scale; // text-sm
+    let translation_h = if translation.is_empty() {
+        0.0
+    } else {
+        lines(translation, translation_px).clamp(2.0, 14.0) * translation_px * 1.5 + 16.0
+    };
+    let source_h = lines(source, source_px).clamp(2.0, 8.0) * source_px * 1.5 + 16.0;
+    // Header, the two block labels, the footer; padding and gaps.
+    let chrome = 100.0 * scale + 60.0;
+
+    let h = (chrome + translation_h + source_h).clamp(260.0, max_h.max(260.0));
+    (w.round(), h.round())
+}
 
 /// Open the result panel beside the selection, on the selection's monitor.
 ///
 /// Created **unfocused**: the overlay must keep keyboard focus so `Esc`
 /// still dismisses it (NFR-R1). Taking focus here would leave the user
 /// pressing `Esc` at a panel while a full-screen overlay sits behind it.
-pub fn open_panel(app: &AppHandle, selection: Rect, monitors: &[MonitorInfo]) -> tauri::Result<()> {
+pub fn open_panel(
+    app: &AppHandle,
+    selection: Rect,
+    monitors: &[MonitorInfo],
+    size: impl Fn(f64) -> (f64, f64),
+) -> tauri::Result<()> {
     let monitor = monitors
         .iter()
         .find(|m| {
@@ -107,10 +149,13 @@ pub fn open_panel(app: &AppHandle, selection: Rect, monitors: &[MonitorInfo]) ->
         // Physical units: the selection and the monitor are both physical,
         // and the panel's size in physical pixels depends on the monitor it
         // lands on (ADR-0004).
-        let w = (PANEL_W * monitor.scale_factor).round() as i32;
-        let h = (PANEL_H * monitor.scale_factor).round() as i32;
+        let max_h = f64::from(monitor.bounds.h) / monitor.scale_factor * 0.85;
+        let (w_logical, h_logical) = size(max_h);
+        let w = (w_logical * monitor.scale_factor).round() as i32;
+        let h = (h_logical * monitor.scale_factor).round() as i32;
         let gap = (16.0 * monitor.scale_factor).round() as i32;
         let (x, y) = place_beside(&selection, w, h, &monitor.bounds, gap);
+        window.set_size(tauri::PhysicalSize::new(w as u32, h as u32))?;
         window.set_position(tauri::PhysicalPosition::new(x, y))?;
     }
     window.show()?;
@@ -171,7 +216,7 @@ pub fn open_settings(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App("settings.html".into()))
         .title(settings_title())
         .initialization_script(i18n::window_script())
-        .inner_size(500.0, 760.0)
+        .inner_size(540.0, 780.0)
         .resizable(true)
         .minimizable(true)
         .maximizable(false)
@@ -227,4 +272,50 @@ pub fn trim_if_idle(app: &AppHandle, closing: &str) {
     use windows::Win32::System::Threading::GetCurrentProcess;
     // SAFETY: the pseudo-handle for this process; nothing to release.
     let _ = unsafe { K32EmptyWorkingSet(GetCurrentProcess()) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::panel_size;
+
+    const ROOMY: f64 = 900.0;
+
+    #[test]
+    fn a_short_result_gets_the_small_panel() {
+        let (w, h) = panel_size("Kaydet", "Save", 100, ROOMY);
+        assert_eq!(w, 460.0);
+        assert!(h <= 300.0, "{h}");
+    }
+
+    #[test]
+    fn a_paragraph_gets_a_taller_panel_than_a_word() {
+        let paragraph = "Pencereyi kapatmadan önce değişikliklerinizi kaydedin. ".repeat(6);
+        let (_, short) = panel_size("Kaydet", "Save", 100, ROOMY);
+        let (_, long) = panel_size(&paragraph, &paragraph, 100, ROOMY);
+        assert!(long > short + 150.0, "{short} -> {long}");
+    }
+
+    #[test]
+    fn a_larger_text_size_gets_a_larger_panel() {
+        let text = "The file could not be opened because it is in use.";
+        let (w1, h1) = panel_size(text, text, 100, ROOMY);
+        let (w2, h2) = panel_size(text, text, 150, ROOMY);
+        assert!(w2 > w1 && h2 > h1);
+    }
+
+    #[test]
+    fn the_panel_never_outgrows_the_monitor() {
+        let page = "word ".repeat(2000);
+        let (w, h) = panel_size(&page, &page, 200, 700.0);
+        assert!(h <= 700.0);
+        assert!(w <= 820.0);
+    }
+
+    #[test]
+    fn a_failed_translation_sizes_for_the_source_alone() {
+        let source = "The file could not be opened because it is in use.";
+        let (_, with) = panel_size(source, source, 100, ROOMY);
+        let (_, without) = panel_size("", source, 100, ROOMY);
+        assert!(without < with);
+    }
 }

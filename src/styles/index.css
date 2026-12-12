@@ -8,7 +8,7 @@
 
 /* Design tokens. Deliberately few — three small windows, no design system yet. */
 @theme {
-  --color-scrim: rgb(0 0 0 / 0.45);
+  --color-scrim: rgb(0 0 0 / 0.3);
   --color-selection: #38bdf8;
   --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
 }

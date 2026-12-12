@@ -53,6 +53,10 @@ pub struct Settings {
     #[serde(default = "default_ui_language")]
     #[cfg_attr(test, ts(type = "'system' | 'en' | 'tr'"))]
     pub ui_language: String,
+    /// Size of the translation text — on screen and in the panel — in
+    /// percent of what the app would otherwise pick. One of `TEXT_SCALES`.
+    #[serde(default = "default_text_scale")]
+    pub text_scale: u32,
 
     pub log_level: String,
 
@@ -87,6 +91,7 @@ impl Default for Settings {
             start_with_windows: false,
             theme: "system".to_string(),
             ui_language: default_ui_language(),
+            text_scale: default_text_scale(),
             log_level: "info".to_string(),
             extra: Map::new(),
         }
@@ -95,6 +100,13 @@ impl Default for Settings {
 
 fn default_ui_language() -> String {
     "system".to_string()
+}
+
+/// The text sizes Settings offers, in percent.
+pub const TEXT_SCALES: [u32; 5] = [100, 125, 150, 175, 200];
+
+fn default_text_scale() -> u32 {
+    100
 }
 
 /// The user's Windows display language as a BCP-47 tag, e.g. "tr-TR" -> "tr".
@@ -254,6 +266,9 @@ impl Settings {
         }
         if !crate::i18n::SETTING_VALUES.contains(&self.ui_language.as_str()) {
             self.ui_language = defaults.ui_language.clone();
+        }
+        if !TEXT_SCALES.contains(&self.text_scale) {
+            self.text_scale = defaults.text_scale;
         }
         // Custom endpoints are user-trusted but must still be TLS unless they
         // are on this machine (docs/operations/security.md).
@@ -463,6 +478,25 @@ mod tests {
             "startWithWindows": false, "theme": "system", "logLevel": "info"
         }"#;
         assert_eq!(parse(raw).unwrap().ui_language, "system");
+    }
+
+    #[test]
+    fn a_file_from_before_text_size_uses_the_normal_size() {
+        let raw = r#"{"schemaVersion":2,"targetLanguage":"tr","sourceLanguage":null,"hotkey":"Alt+Shift+T","resultDisplayMode":"both","provider":"mymemory","llmEndpoint":null,"llmModel":null,"startWithWindows":false,"theme":"system","logLevel":"info"}"#;
+        assert_eq!(parse(raw).unwrap().text_scale, 100);
+    }
+
+    #[test]
+    fn a_text_size_settings_does_not_offer_is_reset() {
+        let mut settings = Settings {
+            text_scale: 130,
+            ..Default::default()
+        };
+        settings.normalize();
+        assert_eq!(settings.text_scale, 100);
+        settings.text_scale = 150;
+        settings.normalize();
+        assert_eq!(settings.text_scale, 150);
     }
 
     #[test]

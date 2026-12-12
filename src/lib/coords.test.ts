@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  overlayScale,
   physicalToCssLength,
   clampRectToBounds,
   cssToPhysicalPoint,
@@ -213,5 +214,32 @@ describe('monitorAtPoint', () => {
 
   it('returns undefined in the gap of a non-rectangular desktop', () => {
     expect(monitorAtPoint({ x: 100, y: 3000 }, monitors)).toBeUndefined();
+  });
+});
+
+describe('overlayScale', () => {
+  it('is the reported scale when the webview agrees', () => {
+    expect(overlayScale(1.25, 1.25)).toBe(1.25);
+  });
+
+  it('trusts what the webview renders at when the two disagree', () => {
+    // The bug this exists for: the core said 1.25, the page rendered at 1.0,
+    // and the 1920-px frame was drawn 1536 px wide in the top-left corner.
+    expect(overlayScale(1.25, 1)).toBe(1);
+    expect(overlayScale(1, 1.5)).toBe(1.5);
+  });
+
+  it('falls back to the reported scale when devicePixelRatio is unusable', () => {
+    expect(overlayScale(1.5, 0)).toBe(1.5);
+    expect(overlayScale(1.5, Number.NaN)).toBe(1.5);
+  });
+
+  it('makes a full-screen frame fill the window in CSS pixels', () => {
+    const view = {
+      virtualBounds: { x: 0, y: 0, w: 1920, h: 1080 },
+      scaleFactor: overlayScale(1.25, 1),
+    };
+    const frame_css = physicalToCssRect(view.virtualBounds, view);
+    expect(frame_css).toEqual({ x: 0, y: 0, w: 1920, h: 1080 });
   });
 });

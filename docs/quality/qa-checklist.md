@@ -62,7 +62,10 @@ correctly, which is invisible on a machine already set to the author's language.
 - [ ] **Environment 2:** a box drawn on the secondary monitor crops exactly what was inside it
 - [ ] **Environment 2:** a selection crossing the monitor boundary works
 - [ ] A monitor left of the primary (negative origin) works
-- [ ] Dim scrim covers everything outside the selection; inside is at full brightness
+- [ ] Before any drag the frozen screen is not dimmed at all; after one, a light scrim covers everything outside the selection; inside is at full brightness
+- [ ] **On one screen scaled to 125% or more:** the overlay shows the *whole* screen, not its top-left, and text in
+      the overlay and the panel is sharp, not blurry; the log's `started` line says `dpi_awareness: per_monitor_v2`
+- [ ] Text size 150%: the overlay translation and the panel are visibly larger; A− / A+ and + / − change it live
 - [ ] **Environment 2:** the scrim still covers the *whole* virtual desktop on a very wide layout — it is drawn
       with a fixed 99999 px outset shadow, which is an assumption, not a measurement
 - [ ] Live size readout matches the region actually processed, and flips near screen edges

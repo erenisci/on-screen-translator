@@ -64,6 +64,7 @@ hardcoded default. The app is correct for the user before they open Settings
   // General
   "startWithWindows": false,       // asked once on first run, defaults off
   "theme": "system",               // "system" | "light" | "dark"
+  "textScale": 100,                // 100 | 125 | 150 | 175 | 200 — overlay translation and panel text size
   "uiLanguage": "system",          // "system" | "en" | "tr" — interface language
 
   // Diagnostics
@@ -86,6 +87,7 @@ file has found a bug.
 | `provider`          | `mymemory`                  | Keyless, required for zero-config first run ([ADR-0006](../architecture/adr/0006-mymemory-keyless-default-and-block-batching.md)) |
 | `startWithWindows`  | `false`                     | Opt-in. An app that adds itself to startup uninvited is rude      |
 | `theme`             | `system`                    | Match the OS                                                      |
+| `textScale`         | `100`                       | Normal size; any value not on the list is reset to 100            |
 | `uiLanguage`        | `system`                    | The Windows display language if it has a UI (en, tr), else English ([ADR-0009](../architecture/adr/0009-interface-language.md)) |
 | `logLevel`          | `info`                      | Useful for support, never contains captured content               |
 

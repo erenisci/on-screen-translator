@@ -8,6 +8,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+### Added
+
+- **Text size.** One setting (100–200%) enlarges both the translation drawn over the screen and the result panel.
+  Change it in Settings → Appearance, with A− / A+ on the panel, or with + / − while the translation is on screen.
+- **Theme switch** in Settings — System, Light or Dark side by side — applies to Settings and the panel at once.
+
+### Changed
+
+- **Settings redesigned**: grouped cards, every label on the left and every control on the right at one width, buttons
+  one size, a short hint under each setting.
+- **The result panel sizes itself to the text** — taller for a long translation, wider at a large text size — instead
+  of a fixed small box.
+- **The screen is no longer dimmed when the overlay opens.** The frozen frame is shown as it was, with a thin
+  frame at the edge; only the area outside a selection is lightly dimmed.
+
+### Fixed
+
+- **On a screen scaled above 100%, the overlay could show only the top-left part of the screen, and the app looked
+  blurry and pale.** The app now declares per-monitor DPI awareness in its manifest, so Windows never scales it, and
+  the overlay sizes the frozen frame by the webview's actual pixel ratio. The startup log line records the DPI mode.
+
 ## [1.0.0] - 2026-12-11
 
 The first stable release: everything 0.x promised, verified on two monitors at mixed DPI — including a monitor
