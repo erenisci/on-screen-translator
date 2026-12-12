@@ -3,11 +3,14 @@ import {
   closePanel,
   copyToClipboard,
   getPanelResult,
+  getSettings,
   onResult,
+  onSettingsChanged,
   retranslate,
   toAppError,
 } from '../lib/ipc';
 import { t } from '../lib/i18n';
+import { changeTextScale } from '../lib/textScale';
 import { LANGUAGES, languageName, normalizeLang } from '../lib/languages';
 import type { AppError, TranslateResult } from '../lib/types';
 
@@ -22,6 +25,21 @@ export function Panel() {
   const [result, setResult] = useState<TranslateResult | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Text size (Settings): every size in this window is in rem, so scaling the
+  // root scales the whole panel — the core sized the window to match.
+  useEffect(() => {
+    const apply = (textScale: number) => {
+      document.documentElement.style.fontSize = `${(16 * textScale) / 100}px`;
+    };
+    getSettings()
+      .then((settings) => apply(settings.textScale))
+      .catch(() => undefined);
+    const pending = onSettingsChanged((settings) => apply(settings.textScale));
+    return () => {
+      void pending.then((unlisten) => unlisten());
+    };
+  }, []);
 
   useEffect(() => {
     getPanelResult()
@@ -119,6 +137,7 @@ export function Panel() {
               onRetranslate={handleRetranslate}
             />
             {busy ? <span className="opacity-60">{t('overlay.translating')}</span> : null}
+            <TextSizeButtons />
           </footer>
         </div>
       )}
@@ -139,7 +158,11 @@ function TextBlock({ label, text, emphasis }: { label: string; text: string; emp
   }, [text]);
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-1">
+    <section
+      // Each block is as tall as its text; spare room goes to the translation,
+      // and when both overflow they shrink together and scroll.
+      className={`flex min-h-0 flex-col gap-1 ${emphasis ? 'flex-[1_1_auto]' : 'flex-[0_1_auto]'}`}
+    >
       <div className="flex items-center justify-between text-xs opacity-60">
         <span>{label}</span>
         <button
@@ -159,6 +182,28 @@ function TextBlock({ label, text, emphasis }: { label: string; text: string; emp
         {text}
       </div>
     </section>
+  );
+}
+
+/** A−/A+: the same setting as Settings → Text size, one step at a time. */
+function TextSizeButtons() {
+  const step = (direction: 1 | -1) => void changeTextScale(direction).catch(() => undefined);
+  const button =
+    'h-6 min-w-7 rounded border border-black/15 px-1.5 hover:bg-black/10 dark:border-white/15 dark:hover:bg-white/10';
+  return (
+    <div className="ml-auto flex items-center gap-1" role="group" aria-label={t('field.textSize')}>
+      <button type="button" className={button} title={t('panel.smaller')} onClick={() => step(-1)}>
+        A−
+      </button>
+      <button
+        type="button"
+        className={`${button} font-semibold`}
+        title={t('panel.larger')}
+        onClick={() => step(1)}
+      >
+        A+
+      </button>
+    </div>
   );
 }
 

@@ -158,6 +158,9 @@ pub fn run() {
                 version = %handle.package_info().version,
                 hotkey_ok = result.ok,
                 ui_language = ui_language.code(),
+                // A DPI-unaware process draws blurry and captures part of a
+                // scaled screen; this makes such a report diagnosable.
+                dpi_awareness = capture::dpi::current_awareness(),
                 "started"
             );
             Ok(())

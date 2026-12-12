@@ -122,3 +122,19 @@ Capture-once is correct for the per-capture model and explicitly wrong for **liv
 detection, not a full-desktop snapshot per frame. That is a different design with a different memory profile and
 will need its own ADR — this decision should not be stretched to cover it. The coordinate invariant, by contrast,
 carries over unchanged and should outlive every other decision here.
+
+**Amendment (2026-12-12): DPI awareness is declared, and the overlay trusts the webview's ratio**
+
+A report from a 1920×1080 screen at a non-100% scale: the overlay showed only the top-left ~1600×900 and everything
+looked pale and blurry. Reproduced at 125% by forcing the app DPI-unaware: Windows then virtualizes the desktop to
+1536×864 and bitmap-scales every window. The app had relied on a runtime DPI call, which silently does nothing if
+anything set the process's mode first. Two changes:
+
+- `src-tauri/app.manifest`, embedded by `build.rs`, declares `PerMonitorV2` (falling back to `PerMonitor`) at process
+  creation. The startup log records the resulting mode (`dpi_awareness`).
+- The overlay sizes the frozen frame by the webview's own `devicePixelRatio` (`overlayScale` in `coords.ts`), not the
+  scale factor the core reports — the webview renders at its ratio, so that is the one CSS pixels mean.
+
+Rejected: forcing per-monitor awareness on the capture thread only. Measured at 125% with the process left unaware,
+the grab came back in physical pixels while the overlay window stayed virtualized, and the frame was drawn 1.25× too
+big — cut off at the right and bottom. Capture and windows must share one DPI mode.

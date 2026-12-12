@@ -25,6 +25,7 @@ const en = {
   'group.capture': 'Capture',
   'group.translation': 'Translation',
   'group.general': 'General',
+  'group.appearance': 'Appearance',
   'group.about': 'About',
   'field.target': 'Translate into',
   'field.source': 'Text on screen is in',
@@ -38,9 +39,18 @@ const en = {
   'field.server': 'Server',
   'field.endpoint': 'Endpoint',
   'field.model': 'Model',
+  'field.textSize': 'Text size',
+  'field.ocr': 'Text recognition',
+  'field.connection': 'Connection',
+  'hint.textSize': 'The translation, on screen and in the panel',
+  'hint.shortcut': 'Click it, then press the new keys',
+  'hint.autostart': 'Waits in the tray, ready for the shortcut',
+  'hint.connection': 'Sends a fixed sample — never what is on screen',
+  'textSize.option': '{pct}%',
+  'textSize.normal': '{pct}% (normal)',
   'lang.auto': 'Detect automatically',
-  'ocr.canRead': 'Windows can read: {list}. ',
-  'ocr.none': 'Windows has no text-recognition language installed. ',
+  'ocr.canRead': 'Windows can read {list}',
+  'ocr.none': 'No text-recognition language is installed',
   'ocr.add': 'Add a language',
   'display.both': 'On the text, and in a panel',
   'display.overlay': 'On the text only',
@@ -50,7 +60,7 @@ const en = {
   'provider.google': 'Google Cloud — your API key',
   'provider.libretranslate': 'LibreTranslate — your server',
   'provider.llm': 'AI model — OpenAI-compatible',
-  'theme.system': 'Follow Windows',
+  'theme.system': 'System',
   'theme.light': 'Light',
   'theme.dark': 'Dark',
   'uiLanguage.system': 'Follow Windows',
@@ -82,9 +92,10 @@ const en = {
   'howto.tray':
     "This window can be closed or minimized — the app keeps running in the tray. Find it again from the tray icon (click ^ next to the clock if it's hidden).",
   'about.text':
-    'on-screen-translator{version} — free and open source (MIT). No account, no ads, no tracking. The screen image never leaves this computer; only the recognized text is sent, and only to the service chosen above.',
-  'about.source': 'Source code, help and updates',
-  'about.quit': 'Quit the app',
+    'Free and open source (MIT). No account, no ads, no tracking. The screen image never leaves this computer; only the recognized text is sent, and only to the service chosen above.',
+  'about.version': 'Version {version}',
+  'about.source': 'Source code',
+  'about.quit': 'Quit',
   'about.tray':
     'Closing or minimizing this window keeps the app running in the tray, ready for the shortcut.',
 
@@ -98,6 +109,8 @@ const en = {
   'panel.translateTo': 'Translate to',
   'panel.copy': 'Copy',
   'panel.copied': 'Copied',
+  'panel.smaller': 'Smaller text',
+  'panel.larger': 'Larger text',
   'result.alreadyIn': 'This text is already in {language}.',
 
   // Overlay
@@ -106,7 +119,7 @@ const en = {
   'overlay.readFootnote': 'The text was read — you can copy it from the panel.',
   'overlay.inPanel': 'The translation is in the panel.',
   'overlay.hintFirst': 'Drag around the text · Esc to cancel',
-  'overlay.hintAgain': 'Drag again to translate more · Esc to close',
+  'overlay.hintAgain': 'Drag again to translate more · + / − text size · Esc to close',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -117,6 +130,7 @@ const tr: Record<MessageKey, string> = {
   'group.capture': 'Yakalama',
   'group.translation': 'Çeviri',
   'group.general': 'Genel',
+  'group.appearance': 'Görünüm',
   'group.about': 'Hakkında',
   'field.target': 'Şu dile çevir',
   'field.source': 'Ekrandaki yazının dili',
@@ -130,9 +144,18 @@ const tr: Record<MessageKey, string> = {
   'field.server': 'Sunucu',
   'field.endpoint': 'Adres',
   'field.model': 'Model',
+  'field.textSize': 'Yazı boyutu',
+  'field.ocr': 'Metin tanıma',
+  'field.connection': 'Bağlantı',
+  'hint.textSize': 'Ekrandaki ve paneldeki çeviri',
+  'hint.shortcut': 'Tıklayın, sonra yeni tuşlara basın',
+  'hint.autostart': 'Simgelerde, kısayol için hazır bekler',
+  'hint.connection': 'Sabit bir örnek gönderir — ekrandakini asla',
+  'textSize.option': '%{pct}',
+  'textSize.normal': '%{pct} (normal)',
   'lang.auto': 'Otomatik algıla',
-  'ocr.canRead': "Windows'un okuyabildiği diller: {list}. ",
-  'ocr.none': "Windows'ta yüklü bir metin tanıma dili yok. ",
+  'ocr.canRead': 'Windows şu dilleri okuyabilir: {list}',
+  'ocr.none': 'Yüklü bir metin tanıma dili yok',
   'ocr.add': 'Dil ekle',
   'display.both': 'Yazının üstünde ve bir panelde',
   'display.overlay': 'Yalnızca yazının üstünde',
@@ -142,7 +165,7 @@ const tr: Record<MessageKey, string> = {
   'provider.google': 'Google Cloud — kendi API anahtarınız',
   'provider.libretranslate': 'LibreTranslate — kendi sunucunuz',
   'provider.llm': 'Yapay zeka modeli — OpenAI uyumlu',
-  'theme.system': "Windows'u izle",
+  'theme.system': 'Sistem',
   'theme.light': 'Açık',
   'theme.dark': 'Koyu',
   'uiLanguage.system': "Windows'u izle",
@@ -173,9 +196,10 @@ const tr: Record<MessageKey, string> = {
   'howto.tray':
     'Bu pencere kapatılabilir ya da simge durumuna küçültülebilir — uygulama saatin yanındaki simgelerde çalışmaya devam eder. Tekrar açmak için oradaki simgeye sağ tıklayın (gizliyse saatin yanındaki ^ işaretine tıklayın).',
   'about.text':
-    'on-screen-translator{version} — ücretsiz ve açık kaynak (MIT). Hesap yok, reklam yok, takip yok. Ekran görüntüsü bu bilgisayardan hiç çıkmaz; yalnızca tanınan yazı, yalnızca yukarıda seçilen servise gönderilir.',
-  'about.source': 'Kaynak kod, yardım ve güncellemeler',
-  'about.quit': 'Uygulamadan çık',
+    'Ücretsiz ve açık kaynak (MIT). Hesap yok, reklam yok, takip yok. Ekran görüntüsü bu bilgisayardan hiç çıkmaz; yalnızca tanınan yazı, yalnızca yukarıda seçilen servise gönderilir.',
+  'about.version': 'Sürüm {version}',
+  'about.source': 'Kaynak kod',
+  'about.quit': 'Çıkış',
   'about.tray':
     'Bu pencereyi kapatmak ya da küçültmek uygulamayı kapatmaz; uygulama simgelerde, kısayol için hazır bekler.',
 
@@ -188,6 +212,8 @@ const tr: Record<MessageKey, string> = {
   'panel.translateTo': 'Şu dile çevir',
   'panel.copy': 'Kopyala',
   'panel.copied': 'Kopyalandı',
+  'panel.smaller': 'Yazıyı küçült',
+  'panel.larger': 'Yazıyı büyüt',
   'result.alreadyIn': 'Bu yazı zaten {language}.',
 
   'overlay.reading': 'Okunuyor…',
@@ -195,7 +221,7 @@ const tr: Record<MessageKey, string> = {
   'overlay.readFootnote': 'Yazı okundu — panelden kopyalayabilirsiniz.',
   'overlay.inPanel': 'Çeviri panelde.',
   'overlay.hintFirst': 'Yazının çevresine kutu çizin · Esc ile iptal',
-  'overlay.hintAgain': 'Daha fazlası için tekrar çizin · Esc ile kapat',
+  'overlay.hintAgain': 'Daha fazlası için tekrar çizin · + / − yazı boyutu · Esc ile kapat',
 };
 
 export const MESSAGES: Record<UiLang, Record<MessageKey, string>> = { en, tr };

@@ -260,7 +260,15 @@ fn present(
     if !wants_panel {
         return;
     }
-    if let Err(e) = windows_mgr::open_panel(app, selection, monitors) {
+    let size = |max_h| {
+        windows_mgr::panel_size(
+            &result.full_translation,
+            &result.full_source,
+            settings.text_scale,
+            max_h,
+        )
+    };
+    if let Err(e) = windows_mgr::open_panel(app, selection, monitors, size) {
         warn!(error = %e, "panel_window_failed");
         return;
     }

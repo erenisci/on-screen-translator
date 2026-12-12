@@ -116,7 +116,12 @@ mymemoryEmail: string | null, startWithWindows: boolean, theme: 'system' | 'ligh
  * "system" (follow Windows), "en" or "tr" (ADR-0009). Added after v0.2.1;
  * a file without it follows Windows.
  */
-uiLanguage: 'system' | 'en' | 'tr', logLevel: string, };
+uiLanguage: 'system' | 'en' | 'tr', 
+/**
+ * Size of the translation text — on screen and in the panel — in
+ * percent of what the app would otherwise pick. One of `TEXT_SCALES`.
+ */
+textScale: number, logLevel: string, };
 
 export type Timings = { ocrMs: number, translateMs: number, totalMs: number, };
 

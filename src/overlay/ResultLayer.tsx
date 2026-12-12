@@ -8,6 +8,8 @@ import type { TranslatedLine } from '../lib/types';
 interface ResultLayerProps {
   lines: TranslatedLine[];
   view: OverlayView;
+  /** The user's text size, percent (Settings). 100 = the source's own size. */
+  textScale?: number;
 }
 
 const LINE_HEIGHT = 1.2;
@@ -41,7 +43,7 @@ const isLowConfidence = (confidence: number | null): boolean =>
  * Boxes that would collide after growing are nudged down so growth never makes
  * two translations unreadable.
  */
-export function ResultLayer({ lines, view }: ResultLayerProps) {
+export function ResultLayer({ lines, view, textScale = 100 }: ResultLayerProps) {
   const measure = useMemo(() => createCanvasMeasurer(FONT_FAMILY), []);
 
   const placed = useMemo(() => {
@@ -49,6 +51,7 @@ export function ResultLayer({ lines, view }: ResultLayerProps) {
     const ordered = [...lines].sort((a, b) => a.bbox.y - b.bbox.y);
 
     let occupiedUntil = Number.NEGATIVE_INFINITY;
+    const scale = Math.max(1, textScale / 100);
 
     return ordered.map((line) => {
       const box_css = physicalToCssRect(line.bbox, view);
@@ -59,13 +62,21 @@ export function ResultLayer({ lines, view }: ResultLayerProps) {
       // lines tall, and sizing from it would draw the translation in 3x type.
       // The OCR height is ink height, which depends on whether the line has
       // descenders — see inkHeight.ts.
-      const maxFontPx = Math.max(
-        DEFAULT_MIN_FONT_PX,
-        Math.floor(lineHeight_css * fontPerInkPx(line.source)),
-      );
+      //
+      // A larger text size (Settings) scales that starting size, and stops the
+      // shrink step from undoing it: the translation may then wrap onto more
+      // lines and take up to half the extra width, but stays at least 80% of
+      // the size asked for.
+      const sourceFontPx = Math.floor(lineHeight_css * fontPerInkPx(line.source));
+      const maxFontPx = Math.max(DEFAULT_MIN_FONT_PX, Math.floor(sourceFontPx * scale));
+      const minFontPx =
+        scale > 1
+          ? Math.max(DEFAULT_MIN_FONT_PX, Math.floor(maxFontPx * 0.8))
+          : DEFAULT_MIN_FONT_PX;
+      const width_css = box_css.w * (1 + (scale - 1) / 2);
 
       const fit = fitText(line.translated, {
-        boxWidth: box_css.w,
+        boxWidth: width_css,
         // The OCR box is ink-tall, not line-tall: a one-line box is shorter
         // than one line of text at the size it was written in. Without this
         // floor, the shrink step sizes every single line down to fit its own
@@ -73,9 +84,9 @@ export function ResultLayer({ lines, view }: ResultLayerProps) {
         boxHeight: Math.max(box_css.h, maxFontPx * LINE_HEIGHT),
         // Growth is allowed to three source lines beyond the block. Past that a
         // single translation would swallow the layout it is annotating.
-        maxGrowHeight: box_css.h + lineHeight_css * 3,
+        maxGrowHeight: box_css.h + lineHeight_css * 3 * scale,
         maxFontPx,
-        minFontPx: DEFAULT_MIN_FONT_PX,
+        minFontPx,
         lineHeight: LINE_HEIGHT,
         measure,
       });
@@ -87,13 +98,13 @@ export function ResultLayer({ lines, view }: ResultLayerProps) {
       const top = Math.max(box_css.y, occupiedUntil);
       occupiedUntil = top + height;
 
-      return { line, box_css, fit, top, height, colors: boxColors(line.background) };
+      return { line, box_css, width_css, fit, top, height, colors: boxColors(line.background) };
     });
-  }, [lines, view, measure]);
+  }, [lines, view, measure, textScale]);
 
   return (
     <div className="pointer-events-none absolute inset-0">
-      {placed.map(({ line, box_css, fit, top, height, colors }, index) => (
+      {placed.map(({ line, box_css, width_css, fit, top, height, colors }, index) => (
         <div
           key={`${line.bbox.x},${line.bbox.y},${index}`}
           // pointer-events-auto only here, so hovering a clipped translation can
@@ -102,7 +113,7 @@ export function ResultLayer({ lines, view }: ResultLayerProps) {
           style={{
             left: box_css.x - PAD_X,
             top: top - PAD_Y,
-            width: box_css.w + PAD_X * 2,
+            width: width_css + PAD_X * 2,
             height: height + PAD_Y * 2,
             backgroundColor: colors.background,
             color: colors.text,

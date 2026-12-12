@@ -85,12 +85,13 @@ IDs are stable; never renumber. Behaviour detail lives in [feature-specs.md](fea
 
 | ID    | Requirement                                                                                                | Pri | Acceptance                                                                        |
 | ----- | ------------------------------------------------------------------------------------------------------------ | --- | ----------------------------------------------------------------------------------- |
-| FR-60 | Settings covers: target language, source override, hotkey, provider + key, OCR languages, autostart, theme, display mode. | P0 | Every field persists and takes effect without restart (hotkey rebinds live). |
+| FR-60 | Settings covers: target language, source override, hotkey, provider + key, OCR languages, autostart, theme, display mode, text size, interface language. | P0 | Every field persists and takes effect without restart (hotkey rebinds live). |
 | FR-61 | Settings persist as a single JSON file under `%APPDATA%`; a corrupt file falls back to defaults with a warning rather than crashing. | P0 | Hand-corrupt the file → app starts on defaults and says so. |
 | FR-62 | API keys are stored in Windows Credential Manager, never in the JSON file and never in logs.                  | P0  | Grep the settings file and logs for the key → no match. See [../operations/security.md](../operations/security.md). |
 | FR-63 | A "test connection" action validates the provider configuration and reports success or the specific failure.  | P1  | Wrong key reports "invalid credentials", not a generic error.                       |
 | FR-64 | The app ships with zero telemetry, analytics, or update pings.                                                | P0  | No outbound request occurs except a user-initiated translation or connection test.  |
 | FR-65 | The interface — every label, message and error — is available in English and Turkish, following the Windows display language by default and switchable in Settings. | P1 | On Turkish Windows the app is in Turkish with no configuration; switching applies at once. See [ADR-0009](../architecture/adr/0009-interface-language.md). |
+| FR-66 | The user can enlarge the translated text — on screen and in the panel — with one text-size setting (100–200%), changeable from Settings, the panel and the overlay. | P1 | At 150% both the overlay translation and the panel text are visibly larger; the change applies to open windows at once. |
 
 ## Deferred (P2)
 

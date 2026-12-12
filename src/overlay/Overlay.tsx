@@ -3,6 +3,7 @@ import {
   cancelCapture,
   closeOverlay,
   getCaptureFrame,
+  getSettings,
   onProgress,
   toAppError,
   translateRegion,
@@ -10,10 +11,12 @@ import {
 import {
   cssToPhysicalRect,
   isUsableSelection,
+  overlayScale,
   physicalToCssRect,
   type OverlayView,
 } from '../lib/coords';
 import { t } from '../lib/i18n';
+import { changeTextScale } from '../lib/textScale';
 import { languageName } from '../lib/languages';
 import { SelectionLayer } from './SelectionLayer';
 import { ResultLayer } from './ResultLayer';
@@ -40,9 +43,16 @@ export function Overlay() {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [showProgress, setShowProgress] = useState(false);
   const [stage, setStage] = useState<ProgressEvent['stage']>('ocr');
+  const [textScale, setTextScale] = useState(100);
 
   const view: OverlayView | null = useMemo(
-    () => (frame ? { virtualBounds: frame.virtualBounds, scaleFactor: frame.scaleFactor } : null),
+    () =>
+      frame
+        ? {
+            virtualBounds: frame.virtualBounds,
+            scaleFactor: overlayScale(frame.scaleFactor, window.devicePixelRatio),
+          }
+        : null,
     [frame],
   );
 
@@ -59,12 +69,24 @@ export function Overlay() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') dismiss();
+      // Text size, live: the translation on screen resizes as you press.
+      if (event.key === '+' || event.key === '=' || event.key === '-') {
+        void changeTextScale(event.key === '-' ? -1 : 1)
+          .then(setTextScale)
+          .catch(() => undefined);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [dismiss]);
 
   /* --------------------------------------------------------------- setup -- */
+
+  useEffect(() => {
+    getSettings()
+      .then((settings) => setTextScale(settings.textScale))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,9 +162,8 @@ export function Overlay() {
   if (!frame || !view) return null;
 
   // The frozen frame is rendered at 1:1 physical pixels: its CSS size is the
-  // virtual desktop divided by this window's scale factor (ADR-0004).
-  const frameWidth_css = frame.virtualBounds.w / frame.scaleFactor;
-  const frameHeight_css = frame.virtualBounds.h / frame.scaleFactor;
+  // virtual desktop converted at the ratio this page renders at (ADR-0004).
+  const frame_css = physicalToCssRect(frame.virtualBounds, view);
 
   const frozenSelection_css =
     phase.kind === 'working' || phase.kind === 'result'
@@ -163,7 +184,7 @@ export function Overlay() {
         alt=""
         draggable={false}
         className="absolute left-0 top-0 max-w-none select-none"
-        style={{ width: frameWidth_css, height: frameHeight_css }}
+        style={{ width: frame_css.w, height: frame_css.h }}
       />
 
       <SelectionLayer
@@ -173,7 +194,9 @@ export function Overlay() {
         onSelected={handleSelected}
       />
 
-      {inPlaceLines.length > 0 ? <ResultLayer lines={inPlaceLines} view={view} /> : null}
+      {inPlaceLines.length > 0 ? (
+        <ResultLayer lines={inPlaceLines} view={view} textScale={textScale} />
+      ) : null}
 
       {phase.kind === 'working' && showProgress ? (
         <Working rect_css={phase.rect_css} stage={stage} />

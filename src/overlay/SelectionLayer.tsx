@@ -16,7 +16,8 @@ interface SelectionLayerProps {
 const SCRIM_SPREAD_PX = 99999;
 
 /**
- * The drag surface: dim scrim, selection rectangle, live size readout.
+ * The drag surface: selection rectangle with a light scrim outside it, live size
+ * readout. Before the first drag nothing is dimmed.
  *
  * Works entirely in CSS pixels. Conversion to physical pixels happens in the
  * parent via src/lib/coords.ts — this component never touches a scale factor
@@ -88,7 +89,10 @@ export function SelectionLayer({
           }}
         />
       ) : (
-        <div className="absolute inset-0 bg-[--color-scrim]" />
+        // Nothing selected yet: the frozen screen is shown exactly as it was.
+        // Dimming all of it read as "the screen went pale"; a thin frame and
+        // the hint say "selecting" without changing a single pixel inside.
+        <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_0_2px_var(--color-selection)]" />
       )}
 
       {dragging_css ? <SizeReadout rect_css={dragging_css} /> : null}
