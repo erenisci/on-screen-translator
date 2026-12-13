@@ -25,6 +25,7 @@ import type {
   Settings,
   HotkeyResult,
   TranslateResult,
+  UpdateCheck,
 } from './types';
 
 const KNOWN_CODES: readonly ErrorCode[] = [
@@ -38,6 +39,7 @@ const KNOWN_CODES: readonly ErrorCode[] = [
   'PROVIDER_UNAVAILABLE',
   'HOTKEY_CONFLICT',
   'SETTINGS_CORRUPT',
+  'UPDATE_FAILED',
   'INTERNAL',
 ];
 
@@ -134,6 +136,12 @@ export const clearProviderKey = (provider: ProviderId) =>
 
 export const testProvider = (provider: ProviderId) =>
   call<ProviderHealth>('test_provider', { provider });
+
+/** One request to GitHub Releases, only when the user presses the button (ADR-0010). */
+export const checkUpdate = () => call<UpdateCheck>('check_update');
+
+/** Installs what the last check found; on success the app closes and restarts. */
+export const installUpdate = () => call<void>('install_update');
 
 export const setHotkey = (accelerator: string) => call<HotkeyResult>('set_hotkey', { accelerator });
 

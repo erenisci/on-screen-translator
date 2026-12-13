@@ -44,14 +44,14 @@ Provided as repository secrets, never present on a developer machine and never i
 | Name                          | Purpose                                              | Required           |
 | ----------------------------- | ---------------------------------------------------- | ------------------ |
 | `GITHUB_TOKEN`                | Publishing release artifacts. Supplied by Actions.   | Yes (automatic)    |
-| `TAURI_SIGNING_PRIVATE_KEY`   | Updater artifact signing — **only if** auto-update is ever added. | No (not used in v1) |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Password for the above.                       | No (not used in v1) |
+| `TAURI_SIGNING_PRIVATE_KEY`   | Signs the installers for the in-app updater ([ADR-0010](../architecture/adr/0010-update-on-request.md)). Also needed for a local `npx tauri build` with bundles. | Yes, for releases |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Password for the above.                       | Yes, for releases  |
 | `WINDOWS_CERTIFICATE`         | Code-signing certificate (base64 PFX) — **only if** signing is adopted. | No ([TD-03](../project/tech-debt.md)) |
 | `WINDOWS_CERTIFICATE_PASSWORD`| Password for the above.                              | No                 |
 
-The last four are listed because they're the ones a contributor would expect to find and wonder about. v1 ships
-**unsigned with no auto-updater** ([TD-03](../project/tech-debt.md), [PRD Q2](../product/prd.md#open-questions)), so
-those secrets are not configured. If signing is adopted, they get set in repository secrets and referenced from the
+The updater key is configured (since 1.0.2); the maintainer keeps the only other copy offline. The Windows
+code-signing certificate is not — the exe ships without Authenticode ([TD-03](../project/tech-debt.md),
+[PRD Q2](../product/prd.md#open-questions)), so those two secrets are not configured. If signing is adopted, they get set in repository secrets and referenced from the
 release workflow — never committed, never echoed into a log.
 
 ## What is NOT an environment variable

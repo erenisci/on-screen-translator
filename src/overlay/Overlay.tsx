@@ -20,6 +20,7 @@ import { changeTextScale } from '../lib/textScale';
 import { languageName } from '../lib/languages';
 import { SelectionLayer } from './SelectionLayer';
 import { ResultLayer } from './ResultLayer';
+import { selectionTone } from './colors';
 import type {
   AppError,
   CaptureFrameInfo,
@@ -176,6 +177,8 @@ export function Overlay() {
   // the only honest surface. A translation on the wrong button is worse than none.
   const inPlaceLines =
     phase.kind === 'result' && phase.result.alignmentOk ? phase.result.lines : [];
+  const tone =
+    phase.kind === 'result' ? selectionTone(phase.result.lines.map((l) => l.background)) : null;
 
   return (
     <div className="relative h-full w-full overflow-hidden">
@@ -190,6 +193,7 @@ export function Overlay() {
       <SelectionLayer
         enabled={phase.kind !== 'working'}
         frozenSelection_css={frozenSelection_css}
+        tone={tone}
         onSelectionStart={handleSelectionStart}
         onSelected={handleSelected}
       />

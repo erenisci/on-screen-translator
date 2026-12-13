@@ -17,6 +17,7 @@ Claude session) should be able to tell whether a decision still holds without re
 | [0007](0007-source-language-from-the-text.md)    | The source language comes from the text, not the recognizer | Accepted | 2026-12-08 |
 | [0008](0008-default-hotkey-alt-shift-t.md)       | The default hotkey is Alt+Shift+T                           | Accepted | 2026-12-11 |
 | [0009](0009-interface-language.md)               | Interface language: English and Turkish                     | Accepted | 2026-12-11 |
+| [0010](0010-update-on-request.md)                | Updates on request: a Settings button, signed installers    | Accepted | 2026-12-13 |
 
 ## Conventions
 

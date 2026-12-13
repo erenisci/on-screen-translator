@@ -235,7 +235,8 @@ updated: 2026-12-11
 
 - The panel is sized to its text when it opens — taller for longer text, wider at a larger text size — up to 85% of
   the monitor's height; beyond that it scrolls.
-- A− / A+ in the footer change the text size (FR-66); the whole panel scales with it.
+- A− / A+ in the footer change the text size (FR-66): only the translation and the original grow; the header, labels
+  and buttons keep their size.
 - Selection at a screen edge → the panel flips to the other side of the selection.
 - Re-translate with an unreachable provider → the existing translation stays on screen; the error is inline.
 
@@ -256,7 +257,7 @@ updated: 2026-12-11
 | Translation | Provider · API key (per provider) · Test connection                       |
 | Appearance  | Text size (100–200%) · Interface language (Windows/English/Türkçe) · Theme (System/Light/Dark, segmented) |
 | General     | Start with Windows                                                        |
-| About       | Version · Source code · Quit                                              |
+| About       | Version · Source code · Check for updates / Update now · Quit             |
 
 - Layout: each group is a card of rows — label and a one-line hint on the left, one control on the right; every
   control is the same width and every button the same size.
@@ -268,7 +269,9 @@ updated: 2026-12-11
   and says so in a notice until the next save (FR-61). A shortcut another app holds is noticed the same way.
 - API keys go to Windows Credential Manager, never to the JSON or the logs (FR-62).
 - "Test connection" reports success or the specific failure (FR-63).
-- No "check for updates", no "send diagnostics" — those don't exist here (FR-64).
+- No "send diagnostics", and no update check that runs by itself (FR-64). *Check for updates* asks only when pressed;
+  *Update now* installs the version it reported and restarts the app (FR-67,
+  [ADR-0010](../architecture/adr/0010-update-on-request.md)).
 
 **Edge cases**
 

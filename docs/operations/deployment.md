@@ -90,14 +90,27 @@ upgrade is the kind of bug that loses users permanently.
 
 ## Updating
 
-**There is no auto-updater in v1** ([FR-96 deferred](../product/requirements-functional.md#deferred-p2)). Users
-update by downloading a new release. The app makes **no update check** — that would be an outbound request the user
-didn't ask for, which [G3](security.md#the-guarantees) rules out.
+**From 1.0.2, on request** ([ADR-0010](../architecture/adr/0010-update-on-request.md), FR-67): Settings → About →
+*Check for updates* reads `latest.json` from the latest **published** release; *Update now* downloads the NSIS
+installer, verifies its signature and runs it in passive mode, which restarts the app. Nothing checks by itself.
 
-Consequence: users won't know when a version ships. Accepted for v1 — the alternative is either a phone-home or a
-notification system, and neither is worth breaking the zero-outbound-request promise for at this stage. If
-auto-update is ever added, it needs an ADR covering how the check is disclosed and made optional, plus artifact
-signing ([env-vars.md](env-vars.md)).
+What the release needs for that, all done by `release.yml`:
+
+- `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets, so the build writes a `.sig` for each
+  installer (`bundle.createUpdaterArtifacts`).
+- `latest.json` in the release assets, with the version and, per platform key (`windows-x86_64`,
+  `windows-x86_64-nsis`, `windows-x86_64-msi`), the installer URL and its signature.
+- Publishing the draft. Until then `releases/latest/download/latest.json` still points at the previous release.
+
+**Local builds:** `npx tauri build` now signs, so it needs the two variables above in your shell. Without the key, use
+`npx tauri build --no-bundle` (exe only) or `--config '{"bundle":{"createUpdaterArtifacts":false}}'`.
+
+**Testing an update without publishing:** build the "old" version with a config overlay pointing the updater at a
+local server — `--config '{"plugins":{"updater":{"dangerousInsecureTransportProtocol":true,"endpoints":["http://127.0.0.1:8765/latest.json"]}}}'` —
+and a "new" one with `--config '{"version":"X.Y.Z"}'`; serve the new installer and a hand-written `latest.json` from
+that folder. Never commit the overlay.
+
+Versions before 1.0.2 have no button: users on them update by downloading a release once.
 
 **Upgrading in place:** the MSI replaces the installation. `settings.json` in `%APPDATA%` is untouched and migrated
 on load if the schema changed. Credential Manager entries are untouched.

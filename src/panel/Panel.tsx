@@ -25,17 +25,15 @@ export function Panel() {
   const [result, setResult] = useState<TranslateResult | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState(false);
+  const [textScale, setTextScale] = useState(100);
 
-  // Text size (Settings): every size in this window is in rem, so scaling the
-  // root scales the whole panel — the core sized the window to match.
+  // Text size (Settings, A−/A+): only the two text blocks scale. The header,
+  // labels and buttons keep their size — the window was sized for the text.
   useEffect(() => {
-    const apply = (textScale: number) => {
-      document.documentElement.style.fontSize = `${(16 * textScale) / 100}px`;
-    };
     getSettings()
-      .then((settings) => apply(settings.textScale))
+      .then((settings) => setTextScale(settings.textScale))
       .catch(() => undefined);
-    const pending = onSettingsChanged((settings) => apply(settings.textScale));
+    const pending = onSettingsChanged((settings) => setTextScale(settings.textScale));
     return () => {
       void pending.then((unlisten) => unlisten());
     };
@@ -125,10 +123,15 @@ export function Panel() {
           ) : null}
 
           {!result.error && !result.sameLanguage ? (
-            <TextBlock label={t('panel.translation')} text={result.fullTranslation} emphasis />
+            <TextBlock
+              label={t('panel.translation')}
+              text={result.fullTranslation}
+              emphasis
+              textScale={textScale}
+            />
           ) : null}
           {/* FR-44: even when translation failed, the extracted source stays here, copyable. */}
-          <TextBlock label={t('panel.original')} text={result.fullSource} />
+          <TextBlock label={t('panel.original')} text={result.fullSource} textScale={textScale} />
 
           <footer className="flex items-center gap-2 text-xs">
             <RetranslateControl
@@ -145,7 +148,21 @@ export function Panel() {
   );
 }
 
-function TextBlock({ label, text, emphasis }: { label: string; text: string; emphasis?: boolean }) {
+/** Base sizes at 100%: the translation reads larger than the original. */
+const TRANSLATION_PX = 16;
+const SOURCE_PX = 14;
+
+function TextBlock({
+  label,
+  text,
+  emphasis,
+  textScale,
+}: {
+  label: string;
+  text: string;
+  emphasis?: boolean;
+  textScale: number;
+}) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = useCallback(() => {
@@ -176,8 +193,12 @@ function TextBlock({ label, text, emphasis }: { label: string; text: string; emp
       {/* Scrolls rather than growing the window past a sane height (F8). */}
       <div
         className={`otr-selectable min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded bg-black/5 p-2 dark:bg-white/5 ${
-          emphasis ? 'text-base' : 'opacity-75'
+          emphasis ? '' : 'opacity-75'
         }`}
+        style={{
+          fontSize: ((emphasis ? TRANSLATION_PX : SOURCE_PX) * textScale) / 100,
+          lineHeight: 1.5,
+        }}
       >
         {text}
       </div>

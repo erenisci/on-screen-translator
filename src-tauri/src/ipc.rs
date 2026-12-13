@@ -264,6 +264,17 @@ pub fn clear_provider_key(provider: String) -> CommandResult<()> {
 /// FR-63: one real round trip with a fixed English sample — never anything
 /// from the screen.
 #[tauri::command]
+pub async fn check_update(app: AppHandle) -> CommandResult<crate::updater::UpdateCheck> {
+    crate::updater::check(&app).await
+}
+
+/// Downloads, verifies and runs the installer; on success the app exits.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> CommandResult<()> {
+    crate::updater::install(&app).await
+}
+
+#[tauri::command]
 pub async fn test_provider(provider: String) -> CommandResult<ProviderHealth> {
     let id = provider_id(&provider)?;
     blocking(move || {

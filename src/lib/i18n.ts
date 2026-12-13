@@ -96,6 +96,15 @@ const en = {
   'about.version': 'Version {version}',
   'about.source': 'Source code',
   'about.quit': 'Quit',
+  'update.label': 'Updates',
+  'update.hint': 'Checks GitHub only when you press the button',
+  'update.check': 'Check for updates',
+  'update.checking': 'Checking…',
+  'update.upToDate': 'You have the latest version ({version})',
+  'update.available': 'Version {version} is available',
+  'update.install': 'Update now',
+  'update.installing': 'Downloading {version} — the app will restart…',
+  'update.manual': 'Download it from GitHub',
   'about.tray':
     'Closing or minimizing this window keeps the app running in the tray, ready for the shortcut.',
 
@@ -200,6 +209,15 @@ const tr: Record<MessageKey, string> = {
   'about.version': 'Sürüm {version}',
   'about.source': 'Kaynak kod',
   'about.quit': 'Çıkış',
+  'update.label': 'Güncellemeler',
+  'update.hint': "GitHub'a yalnızca düğmeye bastığınızda bakar",
+  'update.check': 'Güncellemeleri denetle',
+  'update.checking': 'Denetleniyor…',
+  'update.upToDate': 'En son sürümü kullanıyorsunuz ({version})',
+  'update.available': 'Sürüm {version} hazır',
+  'update.install': 'Şimdi güncelle',
+  'update.installing': '{version} indiriliyor — uygulama yeniden başlayacak…',
+  'update.manual': "GitHub'dan indirin",
   'about.tray':
     'Bu pencereyi kapatmak ya da küçültmek uygulamayı kapatmaz; uygulama simgelerde, kısayol için hazır bekler.',
 

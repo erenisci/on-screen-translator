@@ -108,7 +108,7 @@ Things that are wrong in *this* project specifically:
 | `unwrap()` on anything that can fail at runtime               | A panic in a tray app is an invisible death                                 |
 | Cache monitor topology across captures                        | Monitors get unplugged ([NFR-R4](../product/requirements-nfr.md#reliability)) |
 | Hand-edit `types.gen.ts`                                      | It's generated; your edit disappears and the drift is silent                |
-| Add telemetry, analytics, or an update ping                   | [NFR-S4](../product/requirements-nfr.md#security) — a promise, not a preference |
+| Add telemetry, analytics, or an automatic update check        | [NFR-S4](../product/requirements-nfr.md#security) — a promise, not a preference |
 | Introduce a database, ORM, or state library                   | No requirement calls for one                                                |
 
 ## Comments

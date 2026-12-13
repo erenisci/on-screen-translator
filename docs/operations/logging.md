@@ -92,6 +92,8 @@ fields are what make a user's report diagnosable without asking them to describe
 | `capture_started` | `pipeline::begin_capture` | monitors, scale factors, mixed-DPI flag, virtual bounds, frame bytes, timings  |
 | `crop_complete`   | `pipeline::crop_and_prepare` | requested and cropped rects, processed image size, pre-processing steps applied, estimated text height, timing |
 | `ocr_complete`    | `pipeline::recognize_region` | engine, requested and resolved language, line count, block count, character count, timing |
+| `update_checked` / `update_check_failed` | `updater::check` | current version, the newer version if any; the error                |
+| `update_installing` / `update_failed` | `updater::install` | the version being installed; the error                         |
 
 There is deliberately **no confidence field**: the v1 engine reports none, and a fabricated one in a log is a
 fabricated one in a bug report ([TD-09](../project/tech-debt.md)). The character *count* is a shape, not content —

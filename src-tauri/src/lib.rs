@@ -21,6 +21,7 @@ pub mod session;
 pub mod settings;
 pub mod translate;
 pub mod tray;
+pub mod updater;
 pub mod windows_mgr;
 
 use tauri::Manager;
@@ -50,9 +51,12 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // Inert until Settings asks: no check at startup (ADR-0010).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(sessions.clone())
         .manage(ResultStore::new())
         .manage(HotkeyState::new())
+        .manage(updater::PendingUpdate::default())
         .register_uri_scheme_protocol(protocol::SCHEME, move |ctx, request| {
             let sessions = ctx.app_handle().state::<SessionStore>();
             protocol::handle(&sessions, &request)
@@ -83,6 +87,8 @@ pub fn run() {
             ipc::has_provider_key,
             ipc::clear_provider_key,
             ipc::test_provider,
+            ipc::check_update,
+            ipc::install_update,
             ipc::set_autostart,
             ipc::list_ocr_languages,
             ipc::copy_to_clipboard,

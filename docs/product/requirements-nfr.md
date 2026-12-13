@@ -49,7 +49,7 @@ Detail in [../operations/security.md](../operations/security.md); the binding re
 | NFR-S1 | The captured image never leaves the device. Only extracted text is transmitted (FR-45).                            |
 | NFR-S2 | Text is transmitted only to the provider the user explicitly configured, over TLS, and only on a user-initiated action. |
 | NFR-S3 | API keys live in Windows Credential Manager — never in the settings file, never in logs, never in a crash report (FR-62). |
-| NFR-S4 | Zero telemetry, analytics, crash reporting, or update pings (FR-64). The app makes no outbound request the user didn't ask for. |
+| NFR-S4 | Zero telemetry, analytics, crash reporting, or update pings (FR-64). The app makes no outbound request the user didn't ask for; the update check runs only from its Settings button (ADR-0010). |
 | NFR-S5 | The webview runs under a restrictive CSP with no remote origins; the frontend never talks to the network directly — all outbound traffic goes through the Rust core. |
 | NFR-S6 | Captured text and images are never written to disk; they live in memory for the overlay session and are dropped on close. |
 | NFR-S7 | No elevated privileges are required to install or run.                                                             |

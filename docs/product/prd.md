@@ -49,7 +49,7 @@ Explicitly out of scope for v1 — see [roadmap-vision.md](roadmap-vision.md) fo
 - Fully offline translation (bundled local model).
 - Saving the annotated capture as PNG, or text-to-speech.
 - macOS / Linux ports.
-- Auto-update.
+- Automatic update checks (updating on request is in — [ADR-0010](../architecture/adr/0010-update-on-request.md)).
 - A glossary / do-not-translate list.
 - Any account, sync, backend, or paid tier.
 

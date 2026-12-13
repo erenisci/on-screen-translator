@@ -98,7 +98,7 @@ Directional, not committed. Each needs its own spec before it starts.
   binary size and quality.
 - **Text-to-speech** for source or translation.
 - **Glossary / do-not-translate list** for names and technical terms.
-- **Auto-update.**
+- **Automatic update checks** — updating from a Settings button shipped in 1.0.2 ([ADR-0010](../architecture/adr/0010-update-on-request.md)); a check that runs by itself would be a phone-home and stays out.
 - **macOS / Linux ports** — only worth it if the Windows version finds real users. The architecture keeps platform
   code isolated ([NFR-M2](requirements-nfr.md#maintainability)) so this stays possible without a rewrite.
 

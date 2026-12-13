@@ -135,6 +135,9 @@ correctly, which is invisible on a machine already set to the author's language.
 - [ ] Moving the exe and restarting repairs the stale autostart path
 - [ ] Theme follows system; Light and Dark overrides work
 - [ ] Uninstalled OCR language shown inline with a link, **before** a capture fails
+- [ ] *Check for updates* on the latest version says so; nothing contacts GitHub until it is pressed
+- [ ] From the previous version, *Check for updates* → *Update now* ends with the new version running (the log's
+      `started` line), settings and keys intact; offline, a named error with a link to the releases page
 
 ## Privacy & security
 
