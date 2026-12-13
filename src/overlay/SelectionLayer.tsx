@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { rectFromCorners } from '../lib/coords';
 import type { Point, Rect } from '../lib/types';
+import type { Tone } from './colors';
 
 interface SelectionLayerProps {
   /** Called on pointer-up with the selection in CSS pixels. */
@@ -10,7 +11,20 @@ interface SelectionLayerProps {
   /** A finished selection to keep highlighted while the pipeline runs. */
   frozenSelection_css: Rect | null;
   enabled: boolean;
+  /** Light or dark area under a finished selection, once the result is in. */
+  tone?: Tone | null;
 }
+
+/**
+ * The frame around the selection: 2 px, with a hairline of the opposite
+ * shade outside it, so it reads on any background. Once the area is known to
+ * be dark it turns near-white; on a light area, a deeper blue.
+ */
+const FRAME: Record<Tone | 'default', { border: string; halo: string }> = {
+  default: { border: 'var(--color-selection)', halo: 'rgb(0 0 0 / 0.45)' },
+  dark: { border: 'rgb(255 255 255 / 0.92)', halo: 'rgb(0 0 0 / 0.6)' },
+  light: { border: '#0284c7', halo: 'rgb(255 255 255 / 0.7)' },
+};
 
 /** Big enough to cover any virtual desktop; the scrim is drawn as an outset shadow. */
 const SCRIM_SPREAD_PX = 99999;
@@ -28,6 +42,7 @@ export function SelectionLayer({
   onSelectionStart,
   frozenSelection_css,
   enabled,
+  tone = null,
 }: SelectionLayerProps) {
   const [anchor_css, setAnchor] = useState<Point | null>(null);
   const [cursor_css, setCursor] = useState<Point | null>(null);
@@ -35,6 +50,7 @@ export function SelectionLayer({
 
   const dragging_css = anchor_css && cursor_css ? rectFromCorners(anchor_css, cursor_css) : null;
   const shown_css = dragging_css ?? frozenSelection_css;
+  const frame = FRAME[dragging_css ? 'default' : (tone ?? 'default')];
 
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
@@ -79,13 +95,14 @@ export function SelectionLayer({
     >
       {shown_css ? (
         <div
-          className="absolute border border-[--color-selection]"
+          className="absolute border-2"
           style={{
+            borderColor: frame.border,
             left: shown_css.x,
             top: shown_css.y,
             width: shown_css.w,
             height: shown_css.h,
-            boxShadow: `0 0 0 ${SCRIM_SPREAD_PX}px var(--color-scrim)`,
+            boxShadow: `0 0 0 1px ${frame.halo}, 0 0 0 ${SCRIM_SPREAD_PX}px var(--color-scrim)`,
           }}
         />
       ) : (

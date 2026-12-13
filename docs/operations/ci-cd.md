@@ -53,7 +53,8 @@ enough to discourage running CI often, which is the wrong incentive.
 | -------------------- | ----------------------------------------------------------- |
 | Verify version       | Tag must match `tauri.conf.json` exactly, or fail          |
 | Full check           | Everything from `check.yml`                                |
-| Build                | `tauri build` → MSI + portable exe                         |
+| Build                | `tauri build` → NSIS + MSI + portable exe, installers signed for the updater |
+| Updater manifest     | `latest.json`: version, and each installer's URL and signature ([ADR-0010](../architecture/adr/0010-update-on-request.md)) |
 | Checksums            | SHA-256 for each artifact                                  |
 | Draft release        | Create a **draft** GitHub Release with the CHANGELOG section |
 | Upload               | Artifacts + checksums attached                             |
@@ -61,7 +62,8 @@ enough to discourage running CI often, which is the wrong incentive.
 **The release is created as a draft on purpose.** The maintainer downloads the artifacts, runs the clean-machine
 test from [../project/release-plan.md](../project/release-plan.md), and publishes by hand. CI can prove the build
 compiles; it cannot prove the app installs and translates on a machine that has never seen a dev tool — and that's
-the check that actually matters for a desktop app.
+the check that actually matters for a desktop app. It is also the update gate: installed copies see a new version only
+once its release is published, because they read `releases/latest`.
 
 ## Triggers
 

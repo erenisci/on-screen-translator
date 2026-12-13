@@ -31,6 +31,7 @@ pub enum ErrorCode {
     ProviderUnavailable,
     HotkeyConflict,
     SettingsCorrupt,
+    UpdateFailed,
     Internal,
 }
 

@@ -17,7 +17,7 @@ key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
 **Version:** 1.0.0 (2026-12-11) — Turkish interface, minimize to tray, startup notices. Built by CI from the tag, like 0.1.0, 0.2.0 (default hotkey) and 0.2.1 (all-black grab)
 **Active milestone:** none — M1–M7 are done and 1.0.0 is out. M8 (trust and accuracy) has not started.
 
-355 tests pass: 117 TypeScript, 231 Rust unit (16 of them generate the TS types), 7 against the real OCR engine. 4 live tests against MyMemory are
+360 tests pass: 120 TypeScript, 233 Rust unit (16 of them generate the TS types), 7 against the real OCR engine. 4 live tests against MyMemory are
 `#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
 
 ## Verified on the real app (2026-12-08)

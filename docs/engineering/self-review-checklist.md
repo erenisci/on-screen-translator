@@ -77,7 +77,7 @@ The four rules from [project-structure.md](project-structure.md), because they'r
 
 Every item here is a promise the project made publicly ([../operations/security.md](../operations/security.md)):
 
-- [ ] No telemetry, analytics, or update ping was added ([NFR-S4](../product/requirements-nfr.md#security)).
+- [ ] No telemetry, analytics, or automatic update check was added ([NFR-S4](../product/requirements-nfr.md#security), [ADR-0010](../architecture/adr/0010-update-on-request.md)).
 - [ ] The captured image still never leaves the device ([NFR-S1](../product/requirements-nfr.md#security)).
 - [ ] No captured text or pixels written to disk ([NFR-S6](../product/requirements-nfr.md#security)).
 - [ ] No secret in the settings file, the logs, an error `detail`, or a crash message.

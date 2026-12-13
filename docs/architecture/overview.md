@@ -54,6 +54,7 @@ Owns everything with a cost: OS access, pixels, network, and secrets.
 | `settings`    | JSON persistence, defaults, corrupt-file recovery, migration                                           |
 | `secrets`     | Windows Credential Manager read/write — the only module that touches API keys                          |
 | `autostart`   | `HKCU` run entry, stale-path repair                                                                    |
+| `updater`     | Check for and install a signed update — only when Settings' button is pressed ([ADR-0010](adr/0010-update-on-request.md)) |
 | `ipc`         | Tauri command handlers and event emission — the contract in [api.md](api.md)                           |
 
 ### Frontend (`src/`)

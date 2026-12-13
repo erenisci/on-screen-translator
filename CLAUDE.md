@@ -60,7 +60,9 @@ silently is how this project fails.
 5. **The image never leaves the device. Nothing captured is written to disk or logged.** Not at `trace`, not for
    debugging, not temporarily. → [security.md](docs/operations/security.md), [logging.md](docs/operations/logging.md)
 
-6. **No telemetry, analytics, or update ping.** The app makes no outbound request the user didn't initiate.
+6. **No telemetry, analytics, or update ping.** The app makes no outbound request the user didn't initiate. Updates
+   are checked only when the user presses *Check for updates* in Settings, never by themselves.
+   → [ADR-0010](docs/architecture/adr/0010-update-on-request.md)
 
 7. **Secrets only in Credential Manager**, only via `secrets.rs`. Never in settings, logs, errors, or the webview.
 
@@ -93,7 +95,7 @@ done.** CI runs on a single 100%-scaled virtual display, so a green build proves
 **It works end to end and installs.** Hotkey → frozen frame → drag → OCR → language detected from the text →
 MyMemory (keyless) → translation drawn over the original in its own background colour, plus a panel with copy and
 re-translate. Settings, autostart, Credential Manager, first-run flow all done. `npx tauri build` produces a 2.1 MB
-NSIS installer and a 3.1 MB MSI. 355 tests pass (117 TS, 231 Rust unit — 16 of them write the TS types —, 7 against the real OCR engine; 4 live
+NSIS installer and a 3.1 MB MSI. 360 tests pass (120 TS, 233 Rust unit — 16 of them write the TS types —, 7 against the real OCR engine; 4 live
 MyMemory tests `#[ignore]`d, passing). Release build: 17.9 MB idle, 0% idle CPU, OCR ~40 ms, MyMemory ~0.85 s.
 
 **Verified on real hardware:** two monitors at mixed DPI (100% + 150%, 125% + 100%, and a selection across the

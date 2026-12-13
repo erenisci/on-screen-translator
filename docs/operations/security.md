@@ -28,8 +28,8 @@ security posture:
 | #  | Guarantee                                                     | Enforced by                                                       |
 | -- | ------------------------------------------------------------- | ------------------------------------------------------------------- |
 | G1 | The captured **image never leaves the device**                 | OCR is local; no code path sends image bytes                       |
-| G2 | Only **extracted text** is transmitted, only to the user-chosen provider, only on a user-initiated action | `translate/` is the only network module |
-| G3 | **Zero telemetry** — no analytics, no crash reporting, no update ping | No such dependency exists in the build                       |
+| G2 | Only **extracted text** is transmitted, only to the user-chosen provider, only on a user-initiated action | `translate/` is the only module that sends text; the updater sends none |
+| G3 | **Zero telemetry** — no analytics, no crash reporting, no automatic update check | No such dependency exists; the updater runs only from the Settings button ([ADR-0010](../architecture/adr/0010-update-on-request.md)) |
 | G4 | **API keys** live only in Windows Credential Manager           | `secrets.rs` is the only module that touches them                  |
 | G5 | **Nothing captured is written to disk** — no image, no text    | No filesystem write in the capture or pipeline path                |
 | G6 | **No elevation** required to install or run                    | Per-user install, `HKCU` autostart                                 |
@@ -75,7 +75,9 @@ There is no account, no session, no server, and no multi-user model. The only cr
 
 ### Network egress
 
-**One egress point:** `src-tauri/src/translate/`. Nothing else in the app opens a socket.
+**Two egress points, both on request:** `src-tauri/src/translate/` (the selected text, to the provider) and
+`src-tauri/src/updater.rs` (a fixed request to GitHub Releases, from the Settings button only — see
+[Updates](#updates)). Nothing else in the app opens a socket.
 
 - TLS required; no plaintext HTTP, no certificate-validation bypass, ever. The one exception is `http://` to
   `localhost` / `127.0.0.1` / `[::1]`, for a local model or a LibreTranslate server on the same machine — traffic that
@@ -147,3 +149,17 @@ Before merging anything that touches the network, the filesystem, secrets, or th
 Report privately via GitHub's security advisory feature on the repository rather than a public issue. There is no
 server to patch and no user data we hold, so the realistic impact of a vulnerability here is on the user's machine —
 which makes a coordinated fix and a prompt release the right response.
+
+## Updates
+
+[ADR-0010](../architecture/adr/0010-update-on-request.md). The update check is a second network path besides
+`translate/`, and it is the one that runs code from the internet, so it carries its own rules:
+
+- **Only on a button press**, never at startup or on a timer; nothing captured is in the request.
+- **Signed**: the installer is verified with minisign against the public key in `tauri.conf.json` before it runs.
+  An unsigned or wrongly signed installer is refused.
+- **The private key** is in the repo's Actions secrets and one offline copy kept by the maintainer — never in the
+  repo, a log or a local build script. A leak plus release access would let someone ship a signed update: rotate the
+  key (new key pair, new public key in a release users install by hand) if either is ever exposed.
+- **Published releases only**: `releases/latest` never resolves to a draft, so CI output reaches users only after the
+  maintainer has installed and checked it.

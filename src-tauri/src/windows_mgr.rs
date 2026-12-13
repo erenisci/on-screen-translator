@@ -85,7 +85,7 @@ pub fn panel_size(translation: &str, source: &str, text_scale: u32, max_h: f64) 
     let w = (base_w * (1.0 + (scale - 1.0) * 0.6)).min(820.0);
 
     // Text area: panel padding (12 px) and block padding (8 px), both sides.
-    let text_w = w - 40.0 * scale;
+    let text_w = w - 40.0;
     // Average glyph width is about half the font size in Segoe UI.
     let lines = |text: &str, font_px: f64| -> f64 {
         let per_line = (text_w / (font_px * 0.5)).max(10.0);
@@ -101,8 +101,9 @@ pub fn panel_size(translation: &str, source: &str, text_scale: u32, max_h: f64) 
         lines(translation, translation_px).clamp(2.0, 14.0) * translation_px * 1.5 + 16.0
     };
     let source_h = lines(source, source_px).clamp(2.0, 8.0) * source_px * 1.5 + 16.0;
-    // Header, the two block labels, the footer; padding and gaps.
-    let chrome = 100.0 * scale + 60.0;
+    // Header, the two block labels, the footer; padding and gaps. Fixed: only
+    // the text blocks follow the text size.
+    let chrome = 160.0;
 
     let h = (chrome + translation_h + source_h).clamp(260.0, max_h.max(260.0));
     (w.round(), h.round())

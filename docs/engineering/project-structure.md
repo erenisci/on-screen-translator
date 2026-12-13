@@ -49,6 +49,7 @@ on-screen-translator/
 │  │  ├─ windows_mgr.rs          #   Overlay / panel / settings window lifecycle
 │  │  ├─ session.rs              #   The live capture session: frame, crop, OCR result (memory only)
 │  │  ├─ tray.rs                 #   Tray icon, menu, state badges
+│  │  ├─ updater.rs              #   Check / install updates — on the Settings button only (ADR-0010)
 │  │  ├─ hotkey.rs               #   Global shortcut register / rebind / conflicts
 │  │  ├─ capture/
 │  │  │  ├─ mod.rs
@@ -60,7 +61,7 @@ on-screen-translator/
 │  │  │  ├─ mod.rs               #   `OcrEngine` trait + line assembly
 │  │  │  ├─ windows_ocr.rs       #   Windows.Media.Ocr implementation           [WINDOWS]
 │  │  │  └─ assemble.rs          #   Lines → blocks → segments. Pure, tested.
-│  │  ├─ translate/              #   THE only network module (ADR-0006)
+│  │  ├─ translate/              #   The only module that sends text (ADR-0006); updater.rs is the other egress
 │  │  │  ├─ mod.rs               #   `TranslationProvider` trait, blocks, translate_input
 │  │  │  ├─ batch.rs             #   Packing under per-request limits. Pure, tested.
 │  │  │  ├─ lang.rs              #   Tag normalization, offline detection (ADR-0007)
@@ -103,7 +104,7 @@ on-screen-translator/
 
 | If the code…                                          | It belongs in…                        |
 | ------------------------------------------------------ | --------------------------------------- |
-| Touches the network                                    | `src-tauri/src/translate/` — nowhere else |
+| Touches the network                                    | `src-tauri/src/translate/`, or `updater.rs` for updates — nowhere else |
 | Touches the filesystem                                 | `settings.rs` or `logging.rs`           |
 | Touches an API key                                     | `secrets.rs` — nowhere else             |
 | Calls a Windows API                                    | A module marked `[WINDOWS]` above       |

@@ -8,6 +8,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: 
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-13
+
+### Added
+
+- **Update from Settings.** Settings → About → *Check for updates* asks GitHub whether a newer version exists;
+  *Update now* downloads it, checks its signature, installs it and restarts the app. Nothing is checked unless you
+  press the button. Versions before this one have no button — install this one by hand once.
+
+### Changed
+
+- **Translation boxes have a clear edge** — light on a dark background, dark on a light one — so they stand out from
+  the screen they cover.
+- **A− / A+ on the panel enlarge only the text** — the translation and the original — not the panel's header,
+  labels and buttons.
+- **The selection frame is 2 px and follows the background**: white over a dark area, deep blue over a light one,
+  with a thin contrasting line outside it.
+
 ## [1.0.1] - 2026-12-12
 
 ### Added

@@ -33,7 +33,7 @@ scaleFactor: number, };
  * Stable, machine-readable. Generated into `src/lib/types.gen.ts`; keep the
  * table in docs/architecture/api.md in step.
  */
-export type ErrorCode = "CAPTURE_FAILED" | "NO_TEXT_FOUND" | "OCR_LANG_MISSING" | "OCR_FAILED" | "PROVIDER_UNCONFIGURED" | "PROVIDER_AUTH" | "PROVIDER_RATE_LIMIT" | "PROVIDER_UNAVAILABLE" | "HOTKEY_CONFLICT" | "SETTINGS_CORRUPT" | "INTERNAL";
+export type ErrorCode = "CAPTURE_FAILED" | "NO_TEXT_FOUND" | "OCR_LANG_MISSING" | "OCR_FAILED" | "PROVIDER_UNCONFIGURED" | "PROVIDER_AUTH" | "PROVIDER_RATE_LIMIT" | "PROVIDER_UNAVAILABLE" | "HOTKEY_CONFLICT" | "SETTINGS_CORRUPT" | "UPDATE_FAILED" | "INTERNAL";
 
 export type HotkeyResult = { ok: boolean, 
 /**
@@ -188,3 +188,8 @@ lineHeight: number,
  * painted in the colours of the app it covers. `None` = unknown.
  */
 background: [number, number, number] | null, };
+
+/**
+ * What a check found. `version` is set only when it is newer than ours.
+ */
+export type UpdateCheck = { current: string, version?: string, };

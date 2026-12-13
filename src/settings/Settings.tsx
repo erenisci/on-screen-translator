@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  checkUpdate,
   getAppInfo,
   getSettings,
   hasProviderKey,
+  installUpdate,
   listOcrLanguages,
   openExternal,
   quitApp,
@@ -257,12 +259,101 @@ function About() {
           {t('about.source')}
         </Button>
       </Row>
+      <UpdateRow />
       <Row as="div" hint={t('about.tray')}>
         <Button tone="danger" onClick={() => void quitApp().catch(() => undefined)}>
           {t('about.quit')}
         </Button>
       </Row>
     </Group>
+  );
+}
+
+type UpdateState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'upToDate'; current: string }
+  | { kind: 'available'; version: string }
+  | { kind: 'installing'; version: string }
+  | { kind: 'failed'; error: AppError };
+
+/**
+ * Updates happen only from here, only when pressed (ADR-0010): the first press
+ * asks GitHub whether there is a newer version; the second installs it. The
+ * installer is signature-checked, closes the app, and starts it again.
+ */
+function UpdateRow() {
+  const [state, setState] = useState<UpdateState>({ kind: 'idle' });
+
+  const check = () => {
+    setState({ kind: 'checking' });
+    checkUpdate()
+      .then((found) =>
+        setState(
+          found.version
+            ? { kind: 'available', version: found.version }
+            : { kind: 'upToDate', current: found.current },
+        ),
+      )
+      .catch((thrown: unknown) => setState({ kind: 'failed', error: toAppError(thrown) }));
+  };
+
+  const install = (version: string) => {
+    setState({ kind: 'installing', version });
+    installUpdate().catch((thrown: unknown) =>
+      setState({ kind: 'failed', error: toAppError(thrown) }),
+    );
+  };
+
+  const hint = (() => {
+    switch (state.kind) {
+      case 'idle':
+        return t('update.hint');
+      case 'checking':
+        return t('update.checking');
+      case 'upToDate':
+        return (
+          <span className="text-emerald-600 dark:text-emerald-400">
+            {t('update.upToDate', { version: state.current })}
+          </span>
+        );
+      case 'available':
+        return (
+          <span className="font-medium text-sky-700 dark:text-sky-400">
+            {t('update.available', { version: state.version })}
+          </span>
+        );
+      case 'installing':
+        return t('update.installing', { version: state.version });
+      case 'failed': {
+        // The way out when the button can't help: the releases page.
+        const { message, actionUrl } = state.error;
+        return (
+          <>
+            <span className="text-amber-600 dark:text-amber-400">{message} </span>
+            {actionUrl ? (
+              <InlineAction onClick={() => void openExternal(actionUrl).catch(() => undefined)}>
+                {t('update.manual')}
+              </InlineAction>
+            ) : null}
+          </>
+        );
+      }
+    }
+  })();
+
+  return (
+    <Row as="div" label={t('update.label')} hint={hint}>
+      {state.kind === 'available' ? (
+        <Button tone="primary" onClick={() => install(state.version)}>
+          {t('update.install')}
+        </Button>
+      ) : (
+        <Button disabled={state.kind === 'checking' || state.kind === 'installing'} onClick={check}>
+          {t('update.check')}
+        </Button>
+      )}
+    </Row>
   );
 }
 
@@ -286,12 +377,14 @@ function Button({
   children: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
-  tone?: 'normal' | 'danger';
+  tone?: 'normal' | 'danger' | 'primary';
 }) {
   const colors =
     tone === 'danger'
       ? 'border-red-500/40 text-red-600 hover:bg-red-500/10 dark:text-red-400'
-      : 'border-black/15 bg-white hover:bg-black/[0.04] dark:border-white/15 dark:bg-zinc-800 dark:hover:bg-zinc-700';
+      : tone === 'primary'
+        ? 'border-sky-600 bg-sky-600 text-white hover:bg-sky-500'
+        : 'border-black/15 bg-white hover:bg-black/[0.04] dark:border-white/15 dark:bg-zinc-800 dark:hover:bg-zinc-700';
   return (
     <button
       type="button"

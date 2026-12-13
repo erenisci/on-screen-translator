@@ -122,9 +122,13 @@ enforced in the architecture, not promised in a policy:
 - **The image never leaves the device.** OCR is `Windows.Media.Ocr`, on-device. Nothing captured is written to disk
   or logged — not images, not text, at any log level.
 - **Only the recognized text is sent**, only to the provider you chose, only when you make a selection.
-- **No telemetry, analytics, crash reporting or update checks.** No outbound request you didn't initiate.
-- **One egress point.** All network code lives in [`src-tauri/src/translate/`](src-tauri/src/translate/); nothing
-  else opens a socket. The frontend has no network, filesystem or OS access at all.
+- **No telemetry, analytics or crash reporting, and no automatic update check.** No outbound request you didn't
+  initiate. *Check for updates* in Settings asks GitHub for the latest version only when you press it; an update is
+  installed only when you then press *Update now*, and only if its signature checks out.
+- **Two egress points, both on request.** Translation code lives in
+  [`src-tauri/src/translate/`](src-tauri/src/translate/); the update check in
+  [`src-tauri/src/updater.rs`](src-tauri/src/updater.rs). Nothing else opens a socket. The frontend has no network,
+  filesystem or OS access at all.
 
 Details: [docs/operations/security.md](docs/operations/security.md).
 

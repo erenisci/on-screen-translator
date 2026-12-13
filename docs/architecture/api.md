@@ -143,6 +143,8 @@ don't correspond to OCR lines, so the overlay must **not** attempt in-place rend
 | `set_hotkey`         | `{ accelerator: string }`   | `HotkeyResult`       | Re-registers live; reports conflicts without losing the old binding. |
 | `set_autostart`      | `{ enabled: boolean }`      | `boolean`            | Returns the state read back from the registry, not the request. |
 | `list_ocr_languages` | —                           | `LangTag[]`          | What this machine can actually recognize right now.            |
+| `check_update`       | —                           | `UpdateCheck`        | One request for `latest.json`; `version` set only if newer ([ADR-0010](adr/0010-update-on-request.md)). |
+| `install_update`     | —                           | `void`               | Installs what the last check found; on success the app exits and the installer restarts it. |
 
 **`set_provider_key` and `has_provider_key` exist as a pair on purpose:** the UI must be able to show that a key is
 configured without ever having the key in the webview's memory
@@ -205,6 +207,7 @@ interface AppError {
 | `PROVIDER_UNAVAILABLE`  | Network/DNS/5xx                     | Source text stays copyable ([FR-44](../product/requirements-functional.md#translation)) |
 | `HOTKEY_CONFLICT`       | Accelerator already claimed         | Choose another; old binding kept ([FR-12](../product/requirements-functional.md#hotkey)) |
 | `SETTINGS_CORRUPT`      | Settings file unreadable            | Defaults loaded; warn ([FR-61](../product/requirements-functional.md#settings--persistence)) |
+| `UPDATE_FAILED`         | Update check, download or signature failed | Link to the releases page ([FR-67](../product/requirements-functional.md#settings--persistence)) |
 | `INTERNAL`              | Unexpected                          | Log with context; never swallow ([NFR-R6](../product/requirements-nfr.md#reliability)) |
 
 `detail` must never contain an API key, captured text, or a file path from the user's disk beyond the app's own
