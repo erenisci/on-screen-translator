@@ -178,8 +178,8 @@ or exclusive fullscreen — listed in the [1.0.0 sign-off](../quality/qa-checkli
 **Done when** — a clean Windows VM goes from downloaded MSI to a working translation without touching a doc.
 
 **Depends on** — M6.
-**Status** — `done` (2026-12-11), short of its "done when": the clean-VM install has not been run (no VM on the
-dev machine) — it is the first item in [../progress.md](../progress.md) Next Up. `check.yml` and `release.yml` exist; v0.1.0, v0.2.0, v0.2.1, v1.0.0, v1.0.1 and v1.0.2 are tagged, built by CI and published.
+**Status** — `done` (2026-12-11); the clean-machine install and the MSI were confirmed by the maintainer on
+2026-12-29. `check.yml` and `release.yml` exist; v0.1.0, v0.2.0, v0.2.1, v1.0.0, v1.0.1 and v1.0.2 are tagged, built by CI and published.
 Network check (2026-12-11): over idle time and two
 captures the process opened one remote endpoint, MyMemory's API host, and nothing else.
 

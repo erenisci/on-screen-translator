@@ -2,7 +2,7 @@
 title: Progress
 discipline: project
 status: active
-updated: 2026-12-11
+updated: 2026-12-29
 ---
 
 # Progress
@@ -13,9 +13,9 @@ updated: 2026-12-11
 ## Current Status
 
 **Stage:** usable. Install → hotkey → drag → read the translation over the original text, with no account and no
-key. Builds a 2.1 MB NSIS installer and a 3.1 MB MSI.
-**Version:** 1.0.0 (2026-12-11) — Turkish interface, minimize to tray, startup notices. Built by CI from the tag, like 0.1.0, 0.2.0 (default hotkey) and 0.2.1 (all-black grab)
-**Active milestone:** none — M1–M7 are done and 1.0.0 is out. M8 (trust and accuracy) has not started.
+key. Builds a 3.1 MB NSIS installer and a 4.3 MB MSI.
+**Version:** 1.0.2 (2026-12-13) — update from Settings, clearer edges on dark screens. Before it: 1.0.1 (whole-screen overlay at any scale, text size, Settings redesign) and 1.0.0 (Turkish interface, minimize to tray). All built by CI from their tags.
+**Active milestone:** none — M1–M7 are done and 1.0.2 is out. M8 (trust and accuracy) has not started.
 
 360 tests pass: 120 TypeScript, 233 Rust unit (16 of them generate the TS types), 7 against the real OCR engine. 4 live tests against MyMemory are
 `#[ignore]`d and pass when run. `tsc`, ESLint, Prettier, `cargo fmt` and `cargo clippy -D warnings` are clean.
@@ -55,9 +55,11 @@ Driven by `scripts/e2e-smoke.ps1` on a two-monitor desktop (both 100%), Turkish 
 | Autostart: the `Run` command launched as Windows would; an entry from an old path | Pass — tray only, 17 MB; the stale path is re-pointed at start |
 | Uninstall with autostart on | Pass — the NSIS uninstaller removes the `Run` value (pinned by a test on the value name) |
 
-**Not verified:** a reboot with autostart on; install on a clean machine; DeepL, Google and LLM providers with real
-keys (recorded responses only — a rejected DeepL key is handled); the MSI installer; 175%+ scaling; RDP; a
-lock/unlock with the overlay open; exclusive-fullscreen games.
+**Confirmed by the maintainer (2026-12-29)**, by hand, no measurements recorded: a reboot with autostart on; install
+on a clean machine; DeepL, Google and LLM providers with real keys; the MSI installer; the scaled-screen fix on the
+PC that showed the bug.
+
+**Not verified:** 175%+ scaling; RDP; a lock/unlock with the overlay open; exclusive-fullscreen games.
 
 ## Measured
 
@@ -71,19 +73,22 @@ Release build unless noted, 1920×1080 primary.
 | Working set with the panel open       | 39.7 MB           | —              | Trimmed when the last window closes |
 | OCR (900×300 crop)                    | 37–40 ms          | part of 200 ms | **Pass**                        |
 | MyMemory round trip                   | 0.84–0.85 s       | network        | —                               |
-| Installer (NSIS / MSI)                | 2.1 MB / 3.1 MB   | —              | —                               |
+| Installer (NSIS / MSI)                | 3.1 MB / 4.3 MB   | —              | —                               |
 
 The grab on a 3840×1080 desktop takes 47–74 ms in a release build ([TD-12](project/tech-debt.md)).
 
 ## In Progress
 
-Nothing in active development. Open from the [QA sign-off](quality/qa-checklist.md#sign-off) for 1.0.0: a
-clean-machine install, a reboot with autostart, the MSI, real provider keys, and the hotkey→overlay latency.
+Nothing in active development. Still open from the [QA sign-off](quality/qa-checklist.md#sign-off): the
+hotkey→overlay latency has not been measured.
 
 ## Done (recent)
 
 | Date       | What                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------------- |
+| 2026-12-29 | Clean machine, reboot, real provider keys and the MSI confirmed by the maintainer |
+| 2026-12-13 | **1.0.2** — update from Settings, signed ([ADR-0010](architecture/adr/0010-update-on-request.md)); clearer edges on dark screens |
+| 2026-12-12 | **1.0.1** — DPI awareness in the manifest, text size, panel sized to its text, Settings redesign |
 | 2026-12-08 | **M3 — translation.** Five providers, MyMemory keyless default, Credential Manager ([ADR-0006](architecture/adr/0006-mymemory-keyless-default-and-block-batching.md)) |
 | 2026-12-08 | Source language from the text, re-read with the matching recognizer ([ADR-0007](architecture/adr/0007-source-language-from-the-text.md)) |
 | 2026-12-08 | **M4 — the result.** In-place boxes in the sampled background colour; panel with copy and re-translate |
@@ -107,6 +112,6 @@ Nothing is blocked. Open decision: [PRD Q2](product/prd.md#open-questions) (code
 
 ## Next Up
 
-1. **Install on a clean machine** from the released installer, through SmartScreen, and run one capture.
+1. **M8 — trust and accuracy**, if and when real use shows what it should fix. Nothing is owed for 1.0.
 
 See [project/roadmap.md](project/roadmap.md) for the full milestone sequence.
