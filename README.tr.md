@@ -89,7 +89,7 @@ Yazıyı bilgisayarınızda Windows'un kendi metin tanıması (OCR) okur. Çevri
 
 **Virüs programım uyarı veriyor.** Her yerde çalışan bir kısayol ve ekran görüntüsü almak, tarayıcılara şüpheli görünür. Her sürümün sağlama toplamları yayında, kod da burada okunabilir.
 
-**Nasıl güncellerim, nasıl kaldırırım?** Güncelleme: Ayarlar, Hakkında, *Güncellemeleri denetle*. Kaldırma: Windows'taki her uygulama gibi. `%APPDATA%\on-screen-translator` içindeki ayarlarınız ve anahtarlarınız siz silene kadar kalır.
+**Nasıl güncellerim, nasıl kaldırırım?** Güncelleme: Ayarlar, Hakkında, *Güncellemeleri denetle*. Kaldırma: her uygulama gibi, Windows Ayarları'nda Uygulamalar bölümünden. `%APPDATA%\on-screen-translator` içindeki ayarlar ve günlükler, silinmeleri için kutuyu işaretlemezseniz kalır. Anahtarlar siz silene kadar Kimlik Bilgileri Yöneticisi'nde durur. Bir şey bozulduysa aynı kurulum dosyasını yeniden açıp *Onar* seçeneğini seçin.
 
 **Başka bir sorun mu var?** [Bildirin](https://github.com/erenisci/on-screen-translator/issues/new/choose), Türkçe de yazabilirsiniz. Güvenlik açıklarını herkese açık yazmak yerine [gizli bildirin](SECURITY.md).
 
@@ -108,4 +108,4 @@ Ayarlar açılır, simgesi saatin yanında bekler. Çekirdek Rust ve Tauri 2, pe
 
 ## Lisans
 
-[MIT](LICENSE), Eren İşci. Başkalarına ait parçalar: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[MIT](LICENSE), Eren İşci. Başkalarına ait parçalar: [simgeler](THIRD-PARTY-NOTICES.md), [kütüphaneler](THIRD-PARTY-LICENSES.txt).

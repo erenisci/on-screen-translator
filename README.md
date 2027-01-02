@@ -89,7 +89,7 @@ The text is read on your computer, by the text recognition (OCR) of Windows. To 
 
 **My antivirus complains.** A shortcut that works everywhere and a picture of the screen look suspicious to a scanner. Every release is listed with its checksums, and the code is here to read.
 
-**How do I update or remove it?** Update: Settings, About, *Check for updates*. Remove: like any app in Windows. Your settings in `%APPDATA%\on-screen-translator` and your keys stay until you delete them.
+**How do I update or remove it?** Update: Settings, About, *Check for updates*. Remove: in Windows Settings under Apps, like any other. Settings and logs in `%APPDATA%\on-screen-translator` stay, unless you tick the box for them. Keys stay in Credential Manager until you delete them. If something is broken, start the same installer again and choose *Repair*.
 
 **Something else is wrong?** [Open an issue](https://github.com/erenisci/on-screen-translator/issues/new/choose). A security hole is better [reported in private](SECURITY.md).
 
@@ -108,4 +108,4 @@ Settings opens, and the icon waits beside the clock. The core is Rust with Tauri
 
 ## License
 
-[MIT](LICENSE), by Eren İşci. Parts of others: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[MIT](LICENSE), by Eren İşci. Parts of others: [icons](THIRD-PARTY-NOTICES.md), [libraries](THIRD-PARTY-LICENSES.txt).
