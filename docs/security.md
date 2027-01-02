@@ -31,7 +31,7 @@ They are published. Whoever weakens one needs a decision and a change of the REA
 | Keys | Credential Manager, `on-screen-translator:<service>`, with the address they belong to | until deleted | only to their service, at that address |
 | Logs | `%APPDATA%\on-screen-translator\logs` | 7 files, one per day | never |
 
-Uninstalling removes the program and the autostart entry. Settings, logs and keys stay, so that a new installation finds them. To remove everything: delete the folder and the entries in Credential Manager.
+Uninstalling removes the program and the autostart entry. Settings and logs stay, so that a new installation finds them, unless the box in the uninstaller is ticked (since 1.1.0). Keys always stay: delete their entries in Credential Manager.
 
 ## Keys
 

@@ -38,7 +38,7 @@ The draft is deliberate. CI can prove that it builds, not that it installs and t
 
 ## Signing
 
-- **Updates are signed** with a minisign key. Only the job `sign` reads it, in the environment `release`, which only tags `v*` may use, from the secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The only other copy is kept offline by the maintainer. The public half stands in `tauri.conf.json`. If the key is lost or leaks: [security.md](security.md#updates).
+- **Updates are signed** with a minisign key. Only the job `sign` reads it, from the secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The only other copy is kept offline by the maintainer. The public half stands in `tauri.conf.json`. If the key is lost or leaks: [security.md](security.md#updates). The job runs in the environment `release`, which only tags `v*` may use. That protects the two secrets only once they are stored there and deleted from the repository; until then every workflow on a branch of this repository could read them.
 - **The program itself is not code-signed**, so SmartScreen warns (TD-03).
 - A local build with installers needs the two variables as well. Without them: `npx tauri build --no-bundle`, or `npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'`.
 
