@@ -188,14 +188,21 @@ fn delete(target: &str) -> Result<(), SecretError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Mutex, MutexGuard, PoisonError};
 
     /// An entry no real install will ever use, unique per run, and gone at the
-    /// end even if the test fails half-way.
-    struct Scratch(String);
+    /// end even if the test fails half-way. One test at a time: when several
+    /// write at once, Windows now and then keeps an entry that was deleted.
+    struct Scratch(String, #[allow(dead_code)] MutexGuard<'static, ()>);
+
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
     impl Scratch {
         fn new() -> Self {
-            Self(format!("{PREFIX}-test:{}", uuid::Uuid::new_v4()))
+            Self(
+                format!("{PREFIX}-test:{}", uuid::Uuid::new_v4()),
+                ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner),
+            )
         }
 
         fn value(&self) -> Option<String> {
