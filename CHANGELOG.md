@@ -17,6 +17,8 @@ view that lets you try it at once.
 - **Keep the panel open.** *Keep open* in the panel leaves it there after `Esc`; the next translation goes into it.
 - **The same area again.** Press the shortcut, then `Enter`: handy for subtitles and dialogues.
 - **The buttons that help.** A message now has the one button for it: *Try again*, *Open Settings*, *Change shortcut*.
+- **The installer helps when the app is already there**: repair or remove the same version, update an older one. It
+  speaks Turkish on a Turkish Windows.
 - A first view that shows how it works, and lets you try it at once. Later it is *How to use* under About.
 - **A LibreTranslate server or AI model in your own network works without HTTPS**, by its number address, for example
   `http://192.168.1.10:5000`.
@@ -43,6 +45,7 @@ view that lets you try it at once.
 - **Words are no longer cut off.** A longer translation uses the empty room beside it before its letters get smaller.
 - The entries of a menu get one letter size.
 - **If the screen cannot be captured, the app says so** instead of doing nothing.
+- **Removing the app can really delete settings and logs.** The box for it was there before and left them behind.
 - The installer carries the app's own icon, and a shortcut on the desktop shows the new icon after an update.
 - An open panel no longer gets into the next picture of the screen.
 - On a second screen with larger scaling the panel has its right size and no longer runs off the edge.

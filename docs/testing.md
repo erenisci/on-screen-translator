@@ -88,6 +88,7 @@ Before a release, in full, on three kinds of computer: one monitor; **two with d
 
 - 100 + 150 %, 150 + 100 % and a box across the border: selection, reading and drawing stand where they belong. The panel was sized twice on a monitor of another scale and ran off the edge; repaired and tried again at both arrangements.
 - Two pages with tables on blue, white and red ground, tight rows, cells of two lines, coloured bars and a paragraph, at 100 %, and one of them with the second monitor at 150 %: every translation in its own cell, on its own colour, no original beside it. One short word in a heading was not read in a large selection, and was read in a smaller one.
+- The installer by its window, in Turkish: repair brings back a deleted file, remove with the box ticked leaves nothing, update from 1.0.2 keeps the settings; also without questions, as the update button does it.
 - `Esc` closes everything, `Enter` reads the same area again.
 - Shortcut to first picture with no other window of the app open (TD-04): 1.0.2 465–487 ms in 6 tries, 1.1.0 476–526 ms in 12. With Settings open, 1.0.2 took 243–289 ms in 6 tries.
 - 1.1.0 installed over the running 1.0.2 by its installer: one entry, settings kept, shortcut registered; nothing left after removing but the settings folder.

@@ -42,6 +42,14 @@ The draft is deliberate. CI can prove that it builds, not that it installs and t
 - **The program itself is not code-signed**, so SmartScreen warns (TD-03).
 - A local build with installers needs the two variables as well. Without them: `npx tauri build --no-bundle`, or `npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'`.
 
+## The installer
+
+Tauri's own NSIS template, changed only through its settings; files in `src-tauri/windows/`.
+
+- `installer.nsh`: tells Windows that icons have changed, and deletes `%APPDATA%\on-screen-translator` if the box in the uninstaller is ticked.
+- `English.nsh`, `Turkish.nsh`: all texts. `English.nsh` also holds two small functions: an older version is there, so *Update* is chosen and not *Remove first*; *Remove* ends the setup instead of installing again.
+- After an update of the Tauri CLI, open the installer three times by hand: with the same version there (repair, then remove), and with an older one. The functions use names of the template.
+
 ## Release
 
 1. Raise the version in the three files and `Cargo.lock`. `tauri.conf.json` is the one that counts.

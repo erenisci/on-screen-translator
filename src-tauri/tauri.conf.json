@@ -32,7 +32,12 @@
       "nsis": {
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
-        "installerHooks": "windows/installer.nsh"
+        "installerHooks": "windows/installer.nsh",
+        "languages": ["English", "Turkish"],
+        "customLanguageFiles": {
+          "English": "windows/English.nsh",
+          "Turkish": "windows/Turkish.nsh"
+        }
       }
     },
     "createUpdaterArtifacts": true
