@@ -20,6 +20,15 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// doesn't leave a startup entry pointing at a deleted exe. Tested below.
 const VALUE_NAME: &str = "on-screen-translator";
 
+/// The word our entry carries. A start with it was made by Windows and stays
+/// silent; any other was made by a person, who wants to see something.
+const BY_WINDOWS: &str = "--autostart";
+
+/// Whether this command line comes from the autostart entry.
+pub fn started_by_windows(arguments: impl IntoIterator<Item = String>) -> bool {
+    arguments.into_iter().any(|argument| argument == BY_WINDOWS)
+}
+
 /// Turn autostart on or off, then report what the registry actually says.
 pub fn set(enabled: bool) -> Result<bool, String> {
     if enabled {
@@ -36,20 +45,23 @@ pub fn is_enabled() -> bool {
 
 /// F2: an entry pointing at an old install location is repaired to point at
 /// this one, so moving or reinstalling the app doesn't silently break
-/// autostart. Never *adds* an entry the user didn't ask for.
+/// autostart. An entry of 1.0.2 or older lacks the word and gets it here. Never *adds* an entry the user didn't ask for.
 pub fn repair_if_stale() -> bool {
-    let (Some(current), Ok(expected)) = (read_value(VALUE_NAME), command()) else {
-        return false;
-    };
-    if current.eq_ignore_ascii_case(&expected) {
-        return false;
+    command().is_ok_and(|expected| repair(VALUE_NAME, &expected))
+}
+
+fn repair(name: &str, expected: &str) -> bool {
+    match read_value(name) {
+        Some(current) if !current.eq_ignore_ascii_case(expected) => {
+            write_value(name, expected).is_ok()
+        }
+        _ => false,
     }
-    write_value(VALUE_NAME, &expected).is_ok()
 }
 
 fn command() -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
-    Ok(format!("\"{}\"", exe.display()))
+    Ok(format!("\"{}\" {BY_WINDOWS}", exe.display()))
 }
 
 /* ------------------------------------------------------------- win32 -- */
@@ -139,9 +151,33 @@ mod tests {
     }
 
     #[test]
-    fn the_command_quotes_the_path() {
+    fn the_command_quotes_the_path_and_carries_the_word() {
         let cmd = command().unwrap();
-        assert!(cmd.starts_with('"') && cmd.ends_with('"'));
+        assert!(cmd.starts_with('"') && cmd.ends_with("\" --autostart"));
+    }
+
+    #[test]
+    fn an_entry_without_the_word_is_repaired_once() {
+        let name = scratch();
+        let old = r#""C:\Program Files\otr\otr.exe""#;
+        let new = format!("{old} {BY_WINDOWS}");
+
+        assert!(!repair(&name, &new), "an entry was added uninvited");
+        assert_eq!(read_value(&name), None);
+
+        write_value(&name, old).unwrap();
+        assert!(repair(&name, &new));
+        assert_eq!(read_value(&name).as_deref(), Some(new.as_str()));
+        assert!(!repair(&name, &new));
+        delete_value(&name).unwrap();
+    }
+
+    #[test]
+    fn only_the_word_makes_a_start_silent() {
+        let line = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        assert!(started_by_windows(line(&["C:\\otr.exe", "--autostart"])));
+        assert!(!started_by_windows(line(&["C:\\otr.exe"])));
+        assert!(!started_by_windows(line(&["C:\\--autostart\\otr.exe"])));
     }
 
     #[test]

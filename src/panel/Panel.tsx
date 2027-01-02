@@ -1,260 +1,425 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { announce } from '../lib/announce';
+import { APP_NAME } from '../lib/app';
+import { commandFor, hasMarkedText, isListOpen } from '../lib/commands';
+import { t } from '../lib/i18n';
 import {
+  closeOverlay,
   closePanel,
-  copyToClipboard,
-  getPanelResult,
-  getSettings,
+  getPanelContent,
+  onPanelFault,
   onResult,
   onSettingsChanged,
+  openExternal,
+  openSettings,
   retranslate,
   toAppError,
 } from '../lib/ipc';
-import { t } from '../lib/i18n';
-import { changeTextScale } from '../lib/textScale';
-import { LANGUAGES, languageName, normalizeLang } from '../lib/languages';
-import type { AppError, TranslateResult } from '../lib/types';
+import { languageName } from '../lib/languages';
+import { remedyButton } from '../lib/remedy';
+import { stepTextScale, TEXT_SCALES } from '../lib/textScale';
+import type { AppError, Remedy, TranslateResult } from '../lib/types';
+import { useCopy } from '../lib/useCopy';
+import { useLatest, useSettings } from '../lib/useSettings';
+import { Button } from '../ui/Button';
+import { CopyWords } from '../ui/CopyWords';
+import { Fault } from '../ui/Fault';
+import { Icon } from '../ui/Icon';
+import { LanguageSelect } from '../ui/LanguageSelect';
+import {
+  EMPTY_PANEL,
+  withContent,
+  withFault,
+  withRejection,
+  withResult,
+  type PanelState,
+} from './panelState';
 
 /**
- * The copyable companion to the overlay (F8).
- *
- * Deliberately independent of the overlay: closing one does not close the other,
- * so a translation can stay on screen while the user re-selects, and stays
- * copyable after `Esc`.
+ * Both texts to read at ease and to copy, and the place to change the language
+ * (F8). It belongs to its capture and goes with it, unless it is kept open.
  */
 export function Panel() {
-  const [result, setResult] = useState<TranslateResult | null>(null);
-  const [error, setError] = useState<AppError | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [textScale, setTextScale] = useState(100);
+  const { settings, change } = useSettings();
+  const [state, setState] = useState<PanelState>(EMPTY_PANEL);
+  const [loaded, setLoaded] = useState(false);
+  /** The language being translated into, while it is. */
+  const [busy, setBusy] = useState<string | null>(null);
+  /** The person was sent to Settings, and came back or changed something there. */
+  const [settingsSeen, setSettingsSeen] = useState(false);
+  const sentToSettings = useRef(false);
+  const languages = useRef<HTMLSelectElement>(null);
+  const { copied, error: copyError, copy, clearError } = useCopy();
 
-  // Text size (Settings, A−/A+): only the two text blocks scale. The header,
-  // labels and buttons keep their size — the window was sized for the text.
+  const { result, failedChange, fault } = state;
+  const scale = settings?.textScale ?? 100;
+
+  /* --------------------------------------------------------- what comes in -- */
+
+  const receive = useCallback(
+    (next: TranslateResult) => {
+      setState((before) => withResult(before, next));
+      setLoaded(true);
+      sentToSettings.current = false;
+      setSettingsSeen(false);
+      clearError();
+      // A fault speaks for itself: role=alert.
+      if (!next.error) announce(wordsOf(next));
+    },
+    [clearError],
+  );
+
   useEffect(() => {
-    getSettings()
-      .then((settings) => setTextScale(settings.textScale))
+    const listening = [
+      onResult(receive),
+      onPanelFault((error) => {
+        setState(withFault(error));
+        setLoaded(true);
+      }),
+      onSettingsChanged(() => {
+        if (sentToSettings.current) setSettingsSeen(true);
+      }),
+    ];
+    getPanelContent()
+      .then((content) => setState((before) => withContent(before, content)))
+      .catch((thrown: unknown) => setState(withFault(toAppError(thrown))))
+      .finally(() => setLoaded(true));
+
+    const back = () => {
+      if (sentToSettings.current) setSettingsSeen(true);
+    };
+    window.addEventListener('focus', back);
+    return () => {
+      window.removeEventListener('focus', back);
+      for (const pending of listening) void pending.then((unlisten) => unlisten());
+    };
+  }, [receive]);
+
+  /* ------------------------------------------------------------- commands -- */
+
+  const close = () => {
+    // The overlay first: closing this window ends its page, and with it
+    // everything it still wanted to say.
+    void closeOverlay()
+      .catch(() => undefined)
+      .then(() => closePanel())
       .catch(() => undefined);
-    const pending = onSettingsChanged((settings) => setTextScale(settings.textScale));
-    return () => {
-      void pending.then((unlisten) => unlisten());
-    };
-  }, []);
+  };
 
-  useEffect(() => {
-    getPanelResult()
-      .then((initial) => {
-        if (initial) setResult(initial);
-      })
-      .catch((thrown: unknown) => setError(toAppError(thrown)));
-
-    const pending = onResult((next) => {
-      setResult(next);
-      setError(null);
-    });
-    return () => {
-      void pending.then((unlisten) => unlisten());
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') void closePanel().catch(() => undefined);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  /** FR-54: reuses the cached OCR text — no re-capture, no re-OCR. */
-  const handleRetranslate = useCallback((target: string) => {
-    setBusy(true);
+  /** FR-54: the text that was read, once more. No new capture, no new reading. */
+  const translateInto = (target: string) => {
+    if (busy) return;
+    const hadFocus = document.activeElement === languages.current;
+    setBusy(target);
+    announce(t('overlay.translating'));
     retranslate(target)
-      .then((next) => {
-        setResult(next);
-        setError(null);
-      })
-      // The existing translation stays on screen; the failure is inline (F8).
-      .catch((thrown: unknown) => setError(toAppError(thrown)))
-      .finally(() => setBusy(false));
-  }, []);
+      // The same result also comes as an event, which is what speaks.
+      .then((next) => setState((before) => withResult(before, next)))
+      .catch((thrown: unknown) =>
+        setState((before) => withRejection(before, target, toAppError(thrown))),
+      )
+      .finally(() => {
+        setBusy(null);
+        // A locked select loses the focus; the keyboard goes on where it was.
+        if (hadFocus) requestAnimationFrame(() => languages.current?.focus());
+      });
+  };
 
-  // A translation failure arrives inside the result (invariant 9); a failure
-  // of the panel's own calls arrives separately. Either is shown the same way.
-  const problem = error ?? result?.error ?? null;
+  const help = (remedy: Remedy, target: string) => {
+    if (remedy === 'try_again') {
+      translateInto(target);
+    } else if (remedy === 'open_settings' || remedy === 'change_shortcut') {
+      sentToSettings.current = true;
+      void openSettings(remedy === 'open_settings' ? 'translation' : 'general').catch(
+        () => undefined,
+      );
+    } else {
+      void openExternal('ms-settings:regionlanguage').catch(() => undefined);
+    }
+  };
+
+  const copyTranslation = () => {
+    if (busy) return;
+    if (result?.fullTranslation) copy('translation', result.fullTranslation);
+    else if (result) copy('original', result.fullSource);
+  };
+  const resize = (direction: 1 | -1) => {
+    const textScale = stepTextScale(scale, direction);
+    if (textScale === scale) return;
+    change({ textScale });
+    announce(t('announce.textSize', { pct: textScale }));
+  };
+
+  const onKey = useLatest((event: KeyboardEvent) => {
+    const command = commandFor(event);
+    if (command === 'close') {
+      if (!isListOpen()) close();
+    } else if (command === 'copyTranslation') {
+      if (hasMarkedText()) return;
+      event.preventDefault();
+      copyTranslation();
+    } else if (command === 'copyOriginal') {
+      event.preventDefault();
+      if (result) copy('original', result.fullSource);
+    } else if (command === 'larger' || command === 'smaller') {
+      if (result) resize(command === 'larger' ? 1 : -1);
+    }
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey.current(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, [onKey]);
+
+  /* ----------------------------------------------------------------- view -- */
+
+  const faultBlock = (
+    message: string,
+    helpText: string | undefined,
+    error: AppError,
+    target: string,
+  ) => {
+    const button = remedyButton(error.remedy, settingsSeen);
+    return (
+      <Fault
+        form="block"
+        message={message}
+        help={helpText}
+        button={
+          button && {
+            ...button,
+            onPress: () => help(button.remedy, target),
+            busy: busy ? t('overlay.translating') : undefined,
+          }
+        }
+      />
+    );
+  };
 
   return (
-    <div className="flex h-full flex-col rounded-lg border border-black/10 dark:border-white/10">
+    <div className="flex h-full flex-col overflow-hidden rounded-window border border-window-edge bg-page">
       <header
-        // The panel is frameless: this strip is how it gets moved.
+        // The panel has no title bar: this strip is how it is moved.
         data-tauri-drag-region
-        className="flex cursor-move items-center justify-between gap-2 border-b border-black/10 px-3 py-1.5 text-xs dark:border-white/10"
+        className="flex h-12 shrink-0 items-center gap-2 border-line bg-side pr-2 pl-[18px] forced-colors:border-b"
       >
-        <span data-tauri-drag-region className="truncate opacity-70">
-          {result
-            ? `${result.sourceLang === 'auto' ? t('panel.detected') : languageName(result.sourceLang)} → ${languageName(result.targetLang)}`
-            : t('panel.translation')}
-        </span>
-        <button
-          type="button"
-          onClick={() => void closePanel().catch(() => undefined)}
-          className="rounded px-1.5 py-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+        {result ? (
+          <>
+            <SourceName lang={result.sourceLang} />
+            <Icon name="arrowRight" size={12} className="max-[340px]:hidden" />
+            <LanguageSelect
+              ref={languages}
+              marked
+              aria-label={t('field.target')}
+              value={busy ?? failedChange?.target ?? result.targetLang}
+              disabled={busy !== null}
+              onChange={(target) => {
+                if (target) translateInto(target);
+              }}
+            />
+          </>
+        ) : (
+          <b data-tauri-drag-region className="font-semibold">
+            {APP_NAME}
+          </b>
+        )}
+        <span data-tauri-drag-region className="h-full flex-1" />
+        {result && settings ? (
+          <Button
+            small
+            kind={settings.keepPanel ? 'chosen' : 'quiet'}
+            aria-pressed={settings.keepPanel}
+            title={t('panel.keepOpenTip')}
+            onClick={() => change({ keepPanel: !settings.keepPanel })}
+          >
+            <Icon name="pin" />
+            {/* Pulled narrow, the header keeps its buttons and gives up words. */}
+            <span className="max-[420px]:sr-only">{t('panel.keepOpen')}</span>
+          </Button>
+        ) : null}
+        <Button
+          small
+          kind="quiet"
           aria-label={t('panel.close')}
-          title={t('panel.closeEsc')}
+          title={t('panel.closeTip')}
+          onClick={() => void closePanel().catch(() => undefined)}
         >
-          ✕
-        </button>
+          <Icon name="dismiss" />
+        </Button>
       </header>
 
-      {!result ? (
-        <div className="flex flex-1 items-center justify-center p-4 text-xs opacity-60">
-          {problem ? problem.message : t('panel.waiting')}
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 text-sm">
-          {problem ? (
-            <div className="rounded bg-amber-500/15 px-2 py-1.5 text-xs" role="alert">
-              <p>{problem.message}</p>
-              {problem.action ? <p className="mt-0.5 opacity-70">{problem.action}</p> : null}
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        {copyError ? (
+          <Divided>
+            <Fault form="block" message={copyError.message} help={copyError.action} />
+          </Divided>
+        ) : null}
+
+        {fault ? (
+          <Fault form="block" message={fault.message} help={fault.action} />
+        ) : !result ? (
+          loaded ? (
+            <p className="p-[18px] text-soft">{t('panel.waiting')}</p>
+          ) : null
+        ) : (
+          <>
+            {failedChange ? (
+              <Divided>
+                {faultBlock(
+                  t('panel.changeFailed', { language: languageName(failedChange.target) }),
+                  `${failedChange.error.message} ${t('panel.earlierKept')}`,
+                  failedChange.error,
+                  failedChange.target,
+                )}
+              </Divided>
+            ) : null}
+            {result.error ? (
+              faultBlock(result.error.message, result.error.action, result.error, result.targetLang)
+            ) : (
+              <TextSection
+                heading={busy ? t('overlay.translating') : t('panel.translation')}
+                text={
+                  result.sameLanguage
+                    ? t('result.alreadyIn', { language: languageName(result.targetLang) })
+                    : result.fullTranslation
+                }
+                lang={result.sameLanguage ? undefined : result.targetLang}
+                size={(18 * scale) / 100}
+                lineHeight={26 / 18}
+                className="font-medium text-ink"
+                copy={
+                  result.sameLanguage
+                    ? undefined
+                    : {
+                        name: t('panel.copyTranslation'),
+                        tip: t('panel.copyTranslationTip'),
+                        copied: copied === 'translation',
+                        off: busy !== null,
+                        onPress: copyTranslation,
+                      }
+                }
+              />
+            )}
+            <div className="border-t border-line">
+              <TextSection
+                heading={t('panel.original')}
+                text={result.fullSource}
+                lang={result.sourceLang === 'auto' ? undefined : result.sourceLang}
+                size={(14 * scale) / 100}
+                lineHeight={20 / 14}
+                className="text-soft"
+                copy={{
+                  name: t('panel.copyOriginal'),
+                  tip: t('panel.copyOriginalTip'),
+                  copied: copied === 'original',
+                  off: false,
+                  onPress: () => copy('original', result.fullSource),
+                }}
+              />
             </div>
-          ) : null}
+          </>
+        )}
+      </main>
 
-          {result.sameLanguage ? (
-            <p className="text-xs opacity-70">
-              {t('result.alreadyIn', { language: languageName(result.targetLang) })}
-            </p>
-          ) : null}
-
-          {!result.error && !result.sameLanguage ? (
-            <TextBlock
-              label={t('panel.translation')}
-              text={result.fullTranslation}
-              emphasis
-              textScale={textScale}
-            />
-          ) : null}
-          {/* FR-44: even when translation failed, the extracted source stays here, copyable. */}
-          <TextBlock label={t('panel.original')} text={result.fullSource} textScale={textScale} />
-
-          <footer className="flex items-center gap-2 text-xs">
-            <RetranslateControl
-              current={result.targetLang}
-              disabled={busy}
-              onRetranslate={handleRetranslate}
-            />
-            {busy ? <span className="opacity-60">{t('overlay.translating')}</span> : null}
-            <TextSizeButtons />
-          </footer>
-        </div>
-      )}
+      {result ? (
+        <footer
+          role="group"
+          aria-label={t('field.textSize')}
+          className="flex shrink-0 justify-end gap-2 px-3 pb-3"
+        >
+          <Button
+            small
+            className="w-10"
+            aria-label={t('panel.smaller')}
+            title={t('panel.smallerTip')}
+            off={scale <= TEXT_SCALES[0]}
+            onClick={() => resize(-1)}
+          >
+            A−
+          </Button>
+          <Button
+            small
+            className="w-10"
+            aria-label={t('panel.larger')}
+            title={t('panel.largerTip')}
+            off={scale >= (TEXT_SCALES.at(-1) ?? scale)}
+            onClick={() => resize(1)}
+          >
+            A+
+          </Button>
+        </footer>
+      ) : null}
     </div>
   );
 }
 
-/** Base sizes at 100%: the translation reads larger than the original. */
-const TRANSLATION_PX = 16;
-const SOURCE_PX = 14;
+/** What a screen reader says of a new result. */
+function wordsOf(result: TranslateResult): string {
+  if (result.sameLanguage) {
+    return t('result.alreadyIn', { language: languageName(result.targetLang) });
+  }
+  return t('announce.translation', { text: result.fullTranslation });
+}
 
-function TextBlock({
-  label,
-  text,
-  emphasis,
-  textScale,
-}: {
-  label: string;
-  text: string;
-  emphasis?: boolean;
-  textScale: number;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = useCallback(() => {
-    copyToClipboard(text)
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1200);
-      })
-      .catch(() => undefined);
-  }, [text]);
-
+/** Gives way when the header gets narrow; the select beside it never does. */
+function SourceName({ lang }: { lang: string }) {
+  const name = lang === 'auto' ? t('panel.unknownSource') : languageName(lang);
   return (
-    <section
-      // Each block is as tall as its text; spare room goes to the translation,
-      // and when both overflow they shrink together and scroll.
-      className={`flex min-h-0 flex-col gap-1 ${emphasis ? 'flex-[1_1_auto]' : 'flex-[0_1_auto]'}`}
-    >
-      <div className="flex items-center justify-between text-xs opacity-60">
-        <span>{label}</span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="rounded px-1.5 py-0.5 hover:bg-black/10 dark:hover:bg-white/10"
-        >
-          {copied ? t('panel.copied') : t('panel.copy')}
-        </button>
+    <span data-tauri-drag-region title={name} className="min-w-0 truncate max-[340px]:hidden">
+      <span className="sr-only">{t('panel.sourceName', { language: name })}</span>
+      <span aria-hidden data-tauri-drag-region>
+        {name}
+      </span>
+    </span>
+  );
+}
+
+function Divided({ children }: { children: React.ReactNode }) {
+  return <div className="border-b border-line">{children}</div>;
+}
+
+function TextSection({
+  heading,
+  text,
+  lang,
+  size,
+  lineHeight,
+  className,
+  copy,
+}: {
+  heading: string;
+  text: string;
+  lang: string | undefined;
+  size: number;
+  lineHeight: number;
+  className: string;
+  copy?:
+    { name: string; tip: string; copied: boolean; off: boolean; onPress: () => void } | undefined;
+}) {
+  return (
+    <section className="pt-2.5 pr-2 pb-3.5 pl-[18px]">
+      <div className="flex min-h-8 items-center justify-between">
+        <h2 className="text-hint text-soft">{heading}</h2>
+        {copy ? (
+          <Button
+            kind="quiet"
+            aria-label={copy.copied ? t('panel.copied') : copy.name}
+            title={copy.tip}
+            off={copy.off}
+            onClick={copy.onPress}
+          >
+            <CopyWords copied={copy.copied} />
+          </Button>
+        ) : null}
       </div>
-      {/* Scrolls rather than growing the window past a sane height (F8). */}
-      <div
-        className={`otr-selectable min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded bg-black/5 p-2 dark:bg-white/5 ${
-          emphasis ? '' : 'opacity-75'
-        }`}
-        style={{
-          fontSize: ((emphasis ? TRANSLATION_PX : SOURCE_PX) * textScale) / 100,
-          lineHeight: 1.5,
-        }}
+      <p
+        lang={lang}
+        dir="auto"
+        className={`pr-2.5 wrap-anywhere whitespace-pre-wrap select-text ${className}`}
+        style={{ fontSize: size, lineHeight }}
       >
         {text}
-      </div>
+      </p>
     </section>
-  );
-}
-
-/** A−/A+: the same setting as Settings → Text size, one step at a time. */
-function TextSizeButtons() {
-  const step = (direction: 1 | -1) => void changeTextScale(direction).catch(() => undefined);
-  const button =
-    'h-6 min-w-7 rounded border border-black/15 px-1.5 hover:bg-black/10 dark:border-white/15 dark:hover:bg-white/10';
-  return (
-    <div className="ml-auto flex items-center gap-1" role="group" aria-label={t('field.textSize')}>
-      <button type="button" className={button} title={t('panel.smaller')} onClick={() => step(-1)}>
-        A−
-      </button>
-      <button
-        type="button"
-        className={`${button} font-semibold`}
-        title={t('panel.larger')}
-        onClick={() => step(1)}
-      >
-        A+
-      </button>
-    </div>
-  );
-}
-
-function RetranslateControl({
-  current,
-  disabled,
-  onRetranslate,
-}: {
-  current: string;
-  disabled: boolean;
-  onRetranslate: (target: string) => void;
-}) {
-  const code = normalizeLang(current);
-  const known = LANGUAGES.some((l) => l.code === code);
-  return (
-    <label className="flex items-center gap-1.5">
-      <span className="opacity-60">{t('panel.translateTo')}</span>
-      <select
-        value={known ? code : ''}
-        disabled={disabled}
-        onChange={(event) => onRetranslate(event.target.value)}
-        className="rounded border border-black/15 bg-transparent px-1 py-0.5 dark:border-white/15 dark:bg-zinc-900"
-      >
-        {!known ? <option value="">{current}</option> : null}
-        {LANGUAGES.map((language) => (
-          <option key={language.code} value={language.code}>
-            {language.native}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }

@@ -96,7 +96,7 @@ impl Topology {
     ///
     /// Logged on every capture because mixed-DPI is this project's worst bug
     /// class, and knowing the layout is what makes a user's report diagnosable
-    /// without asking them to describe their desk (docs/operations/logging.md).
+    /// without asking them to describe their desk (docs/security.md).
     pub fn scale_factors(&self) -> Vec<f64> {
         self.monitors.iter().map(|m| m.scale_factor).collect()
     }

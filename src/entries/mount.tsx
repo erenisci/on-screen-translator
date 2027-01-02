@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ReactElement } from 'react';
 import '../styles/index.css';
+import { addLiveRegion } from '../lib/announce';
+import { stopBrowserHabits } from '../lib/browserHabits';
 import { getSettings, onSettingsChanged } from '../lib/ipc';
 import { getLanguage, setLanguage } from '../lib/i18n';
 import { applyTheme } from '../lib/theme';
@@ -15,6 +17,8 @@ export function mount(element: ReactElement, { themed = false } = {}): void {
   // <html lang> for screen readers and hyphenation; the language itself came
   // with the window (ADR-0009).
   setLanguage(getLanguage());
+  stopBrowserHabits();
+  addLiveRegion();
   if (themed) {
     applyTheme('system');
     void getSettings()

@@ -1,6 +1,6 @@
 {
   "name": "on-screen-translator",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Press a key, drag a box, read it in your language. Windows tray OCR + translation.",
   "license": "MIT",
   "private": true,
@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "licenses": "node scripts/make-licenses.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

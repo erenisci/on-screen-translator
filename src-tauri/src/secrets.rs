@@ -6,6 +6,10 @@
 //!
 //! One generic credential per provider, so switching provider and back does
 //! not mean pasting a key again (ADR-0003).
+//!
+//! Two services have an address the person can change. Their key remembers the
+//! address it was entered for, in the credential's comment, and is used for no
+//! other (ADR-0011). The comparison is made in `translate::build_provider`.
 
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::FILETIME;
@@ -14,7 +18,8 @@ use windows::Win32::Security::Credentials::{
     CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
 };
 
-use crate::translate::ProviderId;
+use crate::settings::Settings;
+use crate::translate::{self, ProviderId};
 
 const PREFIX: &str = "on-screen-translator";
 
@@ -26,26 +31,71 @@ pub enum SecretError {
     Os(String),
 }
 
+/// A key and the address it belongs to. No `Debug`: it must not be printable.
+#[derive(Clone)]
+pub struct StoredKey {
+    pub value: String,
+    /// Scheme, host and port, as `translate::address::check` gives them.
+    /// `None` for services with a fixed address, and for keys saved by 1.0.2
+    /// or older until `bind_old_keys` has seen them.
+    pub address: Option<String>,
+}
+
 fn target(provider: ProviderId) -> String {
     format!("{PREFIX}:{}", provider.as_str())
 }
 
-pub fn set_key(provider: ProviderId, key: &str) -> Result<(), SecretError> {
+/// `address` is what `translate::key_address` says for the current settings.
+pub fn set_key(provider: ProviderId, key: &str, address: Option<&str>) -> Result<(), SecretError> {
     if !provider.accepts_key() {
         return Err(SecretError::NotApplicable(provider.display_name()));
     }
-    write(&target(provider), key.trim())
+    write(&target(provider), key.trim(), address)
 }
 
-pub fn get_key(provider: ProviderId) -> Option<String> {
+pub fn get_key(provider: ProviderId) -> Option<StoredKey> {
     if !provider.accepts_key() {
         return None;
     }
     read(&target(provider))
+        .filter(|k| !k.value.is_empty())
+        .map(known_address_only)
 }
 
-pub fn has_key(provider: ProviderId) -> bool {
-    get_key(provider).is_some_and(|k| !k.is_empty())
+/// Keys saved by 1.0.2 or older name no address. They belong to the one that
+/// is set at the first start of a newer version, which is where the old
+/// version sent them, so they go on working. Later changes of the address
+/// leave them behind like any other key.
+///
+/// Without a usable address at that start, or without settings that could be
+/// read, it is noted that nobody knows. Otherwise a later start would give the
+/// key to whatever address is set by then.
+pub fn bind_old_keys(settings: Option<&Settings>) {
+    for provider in [ProviderId::LibreTranslate, ProviderId::Llm] {
+        let address = settings
+            .and_then(|settings| translate::key_address(settings, provider).ok().flatten())
+            .unwrap_or_else(|| UNKNOWN_ADDRESS.into());
+        if let Err(e) = bind_if_unbound(&target(provider), &address) {
+            tracing::warn!(provider = provider.as_str(), error = %e, "old_key_not_bound");
+        }
+    }
+}
+
+/// Stands where the address would be. No address looks like this.
+const UNKNOWN_ADDRESS: &str = "unknown";
+
+fn known_address_only(key: StoredKey) -> StoredKey {
+    StoredKey {
+        address: key.address.filter(|a| a != UNKNOWN_ADDRESS),
+        ..key
+    }
+}
+
+fn bind_if_unbound(target: &str, address: &str) -> Result<(), SecretError> {
+    match read(target) {
+        Some(key) if key.address.is_none() => write(target, &key.value, Some(address)),
+        _ => Ok(()),
+    }
 }
 
 pub fn clear_key(provider: ProviderId) -> Result<(), SecretError> {
@@ -54,9 +104,11 @@ pub fn clear_key(provider: ProviderId) -> Result<(), SecretError> {
 
 /* ------------------------------------------------------------- win32 -- */
 
-fn write(target: &str, secret: &str) -> Result<(), SecretError> {
+fn write(target: &str, secret: &str, address: Option<&str>) -> Result<(), SecretError> {
     let mut target_w: Vec<u16> = target.encode_utf16().chain(Some(0)).collect();
     let mut user_w: Vec<u16> = PREFIX.encode_utf16().chain(Some(0)).collect();
+    let mut comment_w: Option<Vec<u16>> =
+        address.map(|a| a.encode_utf16().chain(Some(0)).collect());
     // Stored as UTF-8 bytes. Nothing but this module ever reads it back.
     let mut blob = secret.as_bytes().to_vec();
 
@@ -64,7 +116,9 @@ fn write(target: &str, secret: &str) -> Result<(), SecretError> {
         Flags: CRED_FLAGS(0),
         Type: CRED_TYPE_GENERIC,
         TargetName: PWSTR(target_w.as_mut_ptr()),
-        Comment: PWSTR::null(),
+        Comment: comment_w
+            .as_mut()
+            .map_or(PWSTR::null(), |c| PWSTR(c.as_mut_ptr())),
         LastWritten: FILETIME::default(),
         CredentialBlobSize: blob.len() as u32,
         CredentialBlob: blob.as_mut_ptr(),
@@ -84,7 +138,7 @@ fn write(target: &str, secret: &str) -> Result<(), SecretError> {
     result.map_err(|e| SecretError::Os(format!("CredWriteW {:#x}", e.code().0)))
 }
 
-fn read(target: &str) -> Option<String> {
+fn read(target: &str) -> Option<StoredKey> {
     let target_w = HSTRING::from(target);
     let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
 
@@ -100,8 +154,20 @@ fn read(target: &str) -> Option<String> {
         .ok()?;
         let value = {
             let c = &*credential;
-            let bytes = std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize);
-            String::from_utf8(bytes.to_vec()).ok()
+            // An entry without contents may carry a null pointer, and a slice
+            // must never be made from one.
+            let bytes = if c.CredentialBlob.is_null() {
+                &[]
+            } else {
+                std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize)
+            };
+            let address = (!c.Comment.is_null())
+                .then(|| c.Comment.to_string().ok())
+                .flatten()
+                .filter(|a| !a.is_empty());
+            String::from_utf8(bytes.to_vec())
+                .ok()
+                .map(|value| StoredKey { value, address })
         };
         CredFree(credential as *const _);
         value
@@ -123,36 +189,99 @@ fn delete(target: &str) -> Result<(), SecretError> {
 mod tests {
     use super::*;
 
-    /// A target no real install will ever use, unique per run.
-    fn scratch_target() -> String {
-        format!("{PREFIX}-test:{}", uuid::Uuid::new_v4())
+    /// An entry no real install will ever use, unique per run, and gone at the
+    /// end even if the test fails half-way.
+    struct Scratch(String);
+
+    impl Scratch {
+        fn new() -> Self {
+            Self(format!("{PREFIX}-test:{}", uuid::Uuid::new_v4()))
+        }
+
+        fn value(&self) -> Option<String> {
+            read(&self.0).map(|k| k.value)
+        }
+
+        fn address(&self) -> Option<String> {
+            read(&self.0).and_then(|k| k.address)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = delete(&self.0);
+        }
     }
 
     #[test]
     fn a_key_round_trips_through_the_real_credential_manager() {
-        let target = scratch_target();
-        write(&target, "dk-test-ğüş-123:fx").unwrap();
-        assert_eq!(read(&target).as_deref(), Some("dk-test-ğüş-123:fx"));
+        let entry = Scratch::new();
+        write(&entry.0, "dk-test-ğüş-123:fx", None).unwrap();
+        assert_eq!(entry.value().as_deref(), Some("dk-test-ğüş-123:fx"));
+        assert_eq!(entry.address(), None);
 
-        write(&target, "replaced").unwrap();
-        assert_eq!(read(&target).as_deref(), Some("replaced"));
+        write(&entry.0, "replaced", Some("https://a.invalid")).unwrap();
+        assert_eq!(entry.value().as_deref(), Some("replaced"));
+        assert_eq!(entry.address().as_deref(), Some("https://a.invalid"));
 
-        delete(&target).unwrap();
-        assert_eq!(read(&target), None);
+        delete(&entry.0).unwrap();
+        assert_eq!(entry.value(), None);
+    }
+
+    #[test]
+    fn an_old_key_is_bound_once_and_stays_with_its_address() {
+        let entry = Scratch::new();
+        // As 1.0.2 wrote it: no comment.
+        write(&entry.0, "old-key", None).unwrap();
+
+        bind_if_unbound(&entry.0, "https://first.invalid").unwrap();
+        assert_eq!(entry.value().as_deref(), Some("old-key"));
+        assert_eq!(entry.address().as_deref(), Some("https://first.invalid"));
+
+        // Every later start, with another address set: nothing moves.
+        bind_if_unbound(&entry.0, "https://second.invalid").unwrap();
+        assert_eq!(entry.address().as_deref(), Some("https://first.invalid"));
+    }
+
+    #[test]
+    fn an_old_key_without_an_address_is_never_bound_later() {
+        let entry = Scratch::new();
+        write(&entry.0, "old-key", None).unwrap();
+        bind_if_unbound(&entry.0, UNKNOWN_ADDRESS).unwrap();
+        bind_if_unbound(&entry.0, "https://later.invalid").unwrap();
+
+        // It belongs to nobody, and says so like a key that was never bound.
+        let key = known_address_only(read(&entry.0).unwrap());
+        assert_eq!(key.value, "old-key");
+        assert_eq!(key.address, None);
+    }
+
+    #[test]
+    fn binding_makes_no_entry_where_there_was_none() {
+        let entry = Scratch::new();
+        bind_if_unbound(&entry.0, "https://first.invalid").unwrap();
+        assert!(read(&entry.0).is_none());
+    }
+
+    #[test]
+    fn an_entry_without_contents_is_read_without_harm() {
+        let entry = Scratch::new();
+        write(&entry.0, "", None).unwrap();
+        assert!(entry.value().unwrap_or_default().is_empty());
     }
 
     #[test]
     fn deleting_a_missing_key_is_not_an_error() {
-        assert!(delete(&scratch_target()).is_ok());
+        assert!(delete(&Scratch::new().0).is_ok());
     }
 
     #[test]
     fn the_keyless_provider_refuses_a_key() {
         assert!(matches!(
-            set_key(ProviderId::MyMemory, "x"),
+            set_key(ProviderId::MyMemory, "x", None),
             Err(SecretError::NotApplicable(_))
         ));
-        assert_eq!(get_key(ProviderId::MyMemory), None);
+        assert!(get_key(ProviderId::MyMemory).is_none());
     }
 
     #[test]

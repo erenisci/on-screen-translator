@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage } from './i18n';
-import { LANGUAGES, languageLabel, languageName, normalizeLang } from './languages';
+import {
+  LANGUAGES,
+  languageChoices,
+  languageLabel,
+  languageList,
+  languageName,
+  normalizeLang,
+} from './languages';
 
 // The default label language is the interface's; pin it, or these tests
 // would follow the language of the machine running them.
@@ -44,22 +51,22 @@ describe('LANGUAGES', () => {
   });
 });
 
-describe('labels', () => {
-  it('leads with the language’s own name', () => {
-    expect(languageLabel('tr-TR')).toBe('Türkçe — Turkish');
-    expect(languageLabel('en')).toBe('English');
-    expect(languageName('de')).toBe('Deutsch');
+describe('languageName', () => {
+  it('is the name in the interface language', () => {
+    expect(languageName('tr-TR')).toBe('Turkish');
+    expect(languageName('de', 'tr')).toBe('Almanca');
+    expect(languageName('tr', 'tr')).toBe('Türkçe');
   });
 
   it('falls back to the tag for anything unknown', () => {
-    expect(languageLabel('xx-YY')).toBe('xx-YY');
+    expect(languageName('xx-YY')).toBe('xx-YY');
   });
 });
 
 describe('languageLabel', () => {
-  it('names the language in the interface language after its own name', () => {
-    expect(languageLabel('de', 'en')).toBe('Deutsch — German');
-    expect(languageLabel('de', 'tr')).toBe('Deutsch — Almanca');
+  it('adds the language’s own name, for who reads neither English nor Turkish', () => {
+    expect(languageLabel('de', 'en')).toBe('German — Deutsch');
+    expect(languageLabel('de', 'tr')).toBe('Almanca — Deutsch');
   });
 
   it('does not repeat a name that is the same both ways', () => {
@@ -69,5 +76,19 @@ describe('languageLabel', () => {
 
   it('shows an unknown tag as it is', () => {
     expect(languageLabel('xx-YY', 'tr')).toBe('xx-YY');
+  });
+});
+
+describe('lists', () => {
+  it('are in the order of the interface language', () => {
+    const names = languageChoices('tr').map((choice) => choice.name);
+    expect(names).toHaveLength(LANGUAGES.length);
+    expect(names.indexOf('Çekçe')).toBeLessThan(names.indexOf('Danca'));
+    expect(names.indexOf('Almanca')).toBeLessThan(names.indexOf('İngilizce'));
+  });
+
+  it('are joined as the language does it', () => {
+    expect(languageList(['en-US', 'tr'], 'en')).toBe('English and Turkish');
+    expect(languageList(['en-US', 'tr'], 'tr')).toBe('İngilizce ve Türkçe');
   });
 });

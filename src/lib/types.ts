@@ -9,7 +9,7 @@
  * A `Rect` carries no unit of its own; the variable name does. Every
  * coordinate is named `_physical` (physical pixels, virtual-desktop space,
  * origin may be negative) or `_css` (CSS pixels inside a webview) — see
- * docs/engineering/naming-conventions.md.
+ * docs/architecture.md.
  */
 import type { Settings } from './types.gen';
 

@@ -1,4 +1,4 @@
-//! The app's only door to the network (NFR-S5, project-structure.md).
+//! The app's only door to the network (NFR-S5, docs/architecture.md).
 //!
 //! Providers describe a request as data (`HttpRequest`) and parse a response
 //! from data (`HttpResponse`). Only `UreqTransport` actually sends anything,
@@ -8,6 +8,8 @@
 
 use std::sync::Arc;
 use std::time::Duration;
+
+use super::address;
 
 /// A request, described. Its `Debug` prints the method and host only:
 /// headers carry keys, and MyMemory's query string carries the captured text.
@@ -94,26 +96,53 @@ pub trait Transport: Send + Sync {
 
 /// The real thing: blocking HTTPS through the OS's own TLS stack.
 pub struct UreqTransport {
-    agent: Result<ureq::Agent, TransportError>,
+    agents: Result<Agents, TransportError>,
+}
+
+struct Agents {
+    /// Corporate networks: honours HTTPS_PROXY / HTTP_PROXY.
+    proxied: ureq::Agent,
+    /// For this computer and the local network. `ureq` knows no NO_PROXY, and
+    /// a proxy would get text and key of a server chosen to stay at home.
+    direct: ureq::Agent,
 }
 
 impl UreqTransport {
     pub fn new() -> Self {
-        let agent = native_tls::TlsConnector::new()
+        Self::build(|builder| builder.try_proxy_from_env(true))
+    }
+
+    fn build(proxy: impl Fn(ureq::AgentBuilder) -> ureq::AgentBuilder) -> Self {
+        let agents = native_tls::TlsConnector::new()
             .map_err(|_| TransportError("TLS unavailable".into()))
             .map(|tls| {
-                ureq::AgentBuilder::new()
-                    .tls_connector(Arc::new(tls))
-                    // Corporate networks: honour HTTPS_PROXY / HTTP_PROXY.
-                    .try_proxy_from_env(true)
-                    .timeout_connect(Duration::from_secs(6))
-                    // Generous for an LLM; the overlay shows progress after
-                    // 300 ms and Esc always works, so the user is never stuck.
-                    .timeout(Duration::from_secs(30))
-                    .user_agent(concat!("on-screen-translator/", env!("CARGO_PKG_VERSION")))
-                    .build()
+                let tls = Arc::new(tls);
+                let builder = || {
+                    ureq::AgentBuilder::new()
+                        .tls_connector(tls.clone())
+                        .timeout_connect(Duration::from_secs(6))
+                        // Generous for an LLM; the overlay shows progress
+                        // after 300 ms and Esc always works, so the user is
+                        // never stuck.
+                        .timeout(Duration::from_secs(30))
+                        // A redirect would carry the text, and some keys, to a
+                        // host nobody chose. It comes back as an unusable
+                        // answer instead (ADR-0011).
+                        .redirects(0)
+                        .user_agent(concat!("on-screen-translator/", env!("CARGO_PKG_VERSION")))
+                };
+                Agents {
+                    proxied: proxy(builder()).build(),
+                    direct: builder().try_proxy_from_env(false).build(),
+                }
             });
-        Self { agent }
+        Self { agents }
+    }
+
+    #[cfg(test)]
+    fn through_proxy(address: &str) -> Self {
+        let proxy = ureq::Proxy::new(address).expect("a valid proxy address");
+        Self::build(move |builder| builder.proxy(proxy.clone()))
     }
 
     pub fn shared() -> Arc<dyn Transport> {
@@ -129,7 +158,12 @@ impl Default for UreqTransport {
 
 impl Transport for UreqTransport {
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
-        let agent = self.agent.as_ref().map_err(Clone::clone)?;
+        let agents = self.agents.as_ref().map_err(Clone::clone)?;
+        let agent = if address::bypasses_proxy(&request.url) {
+            &agents.direct
+        } else {
+            &agents.proxied
+        };
 
         let method = match request.method {
             Method::Get => "GET",
@@ -158,6 +192,39 @@ impl Transport for UreqTransport {
                 Err(TransportError(transport.kind().to_string()))
             }
         }
+    }
+}
+
+/// Lets requests through only while somebody still wants the answer.
+///
+/// It sits in front of the network rather than in the code above it, so every
+/// service passes it, before every single request: MyMemory may need several
+/// for one capture, and `Esc` between two of them stops the rest. A request
+/// that is already on its way cannot be called back.
+pub struct Gate {
+    inner: Arc<dyn Transport>,
+    wanted: Box<dyn Fn() -> bool + Send + Sync>,
+}
+
+impl Gate {
+    /// The way to the network through a gate.
+    pub fn before(
+        inner: Arc<dyn Transport>,
+        wanted: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Arc<dyn Transport> {
+        Arc::new(Self {
+            inner,
+            wanted: Box::new(wanted),
+        })
+    }
+}
+
+impl Transport for Gate {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        if !(self.wanted)() {
+            return Err(TransportError("no longer wanted".into()));
+        }
+        self.inner.send(request)
     }
 }
 
@@ -269,5 +336,105 @@ mod tests {
         let err = transport.send(&request).unwrap_err();
         assert!(!err.0.contains("private"));
         assert!(!err.0.contains("otr-test.invalid"));
+    }
+
+    /// Plays a server (or a proxy) on a free port of this computer: answers
+    /// every connection with `answer` and remembers the raw requests.
+    struct Listener {
+        address: String,
+        seen: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl Listener {
+        fn answering(answer: impl Into<String>) -> Self {
+            use std::io::{Read, Write};
+            let answer = answer.into();
+            let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = socket.local_addr().unwrap().to_string();
+            let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let log = seen.clone();
+            std::thread::spawn(move || {
+                for stream in socket.incoming() {
+                    let Ok(mut stream) = stream else { return };
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    // To the end of the head; these tests send no body.
+                    // Closing with unread bytes would reset the connection.
+                    let (mut head, mut byte) = (Vec::new(), [0u8; 1]);
+                    while !head.ends_with(b"\r\n\r\n") && matches!(stream.read(&mut byte), Ok(1)) {
+                        head.push(byte[0]);
+                    }
+                    log.lock()
+                        .unwrap()
+                        .push(String::from_utf8_lossy(&head).into_owned());
+                    let _ = stream.write_all(answer.as_bytes());
+                }
+            });
+            Self { address, seen }
+        }
+
+        fn ok() -> Self {
+            Self::answering("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+        }
+
+        fn requests(&self) -> usize {
+            self.seen.lock().unwrap().len()
+        }
+    }
+
+    #[test]
+    fn a_request_to_this_computer_never_passes_the_proxy() {
+        let proxy = Listener::ok();
+        let server = Listener::ok();
+        let transport = UreqTransport::through_proxy(&proxy.address);
+
+        let answer = transport
+            .send(
+                &HttpRequest::get(format!("http://{}/v1", server.address))
+                    .header("Authorization", "Bearer invented"),
+            )
+            .unwrap();
+        assert_eq!(answer.status, 200);
+        assert_eq!(server.requests(), 1);
+        assert_eq!(proxy.requests(), 0, "the proxy saw a local request");
+
+        // The counter-check: everything else still uses it. `.invalid` never
+        // resolves, so an answer can only have come from the proxy.
+        let answer = transport.send(&HttpRequest::get("http://service.invalid/get"));
+        assert_eq!(answer.unwrap().status, 200);
+        assert_eq!(proxy.requests(), 1);
+    }
+
+    #[test]
+    fn a_redirect_is_not_followed() {
+        let elsewhere = Listener::ok();
+        let server = Listener::answering(format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://{}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            elsewhere.address
+        ));
+        let answer = UreqTransport::new()
+            .send(
+                &HttpRequest::get(format!("http://{}/get", server.address))
+                    .header("X-Goog-Api-Key", "invented"),
+            )
+            .unwrap();
+        assert_eq!(answer.status, 302);
+        assert_eq!(elsewhere.requests(), 0, "text and key followed a redirect");
+    }
+
+    #[test]
+    fn a_closed_gate_sends_nothing() {
+        let recorder = Arc::new(testing::Recorder::replying(200, "{}"));
+        let open = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let gate = {
+            let open = open.clone();
+            Gate::before(recorder.clone(), move || {
+                open.load(std::sync::atomic::Ordering::SeqCst)
+            })
+        };
+        let request = HttpRequest::get("https://x.invalid");
+        assert!(gate.send(&request).is_ok());
+        open.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(gate.send(&request).is_err());
+        assert_eq!(recorder.sent.lock().unwrap().len(), 1);
     }
 }

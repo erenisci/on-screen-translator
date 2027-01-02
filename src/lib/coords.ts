@@ -1,7 +1,7 @@
 /**
  * THE conversion boundary between the two pixel spaces in this project.
  *
- * Invariant 1 (CLAUDE.md) / ADR-0004: core coordinates are PHYSICAL pixels in
+ * Invariant 1 (docs/architecture.md) / ADR-0004: core coordinates are PHYSICAL pixels in
  * virtual-desktop space, whose origin may be negative. CSS pixels exist only
  * inside a webview. Conversion happens here and NOWHERE ELSE — if you find
  * yourself multiplying by a scale factor in another file, that is the bug.

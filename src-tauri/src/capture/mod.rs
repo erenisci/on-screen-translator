@@ -7,5 +7,5 @@ pub mod grab;
 pub mod monitors;
 
 pub use geometry::Rect;
-pub use grab::BgraImage;
+pub use grab::{BgraImage, Room};
 pub use monitors::{MonitorInfo, Topology};

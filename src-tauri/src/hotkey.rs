@@ -10,11 +10,12 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tracing::{info, warn};
 
+use crate::error::{AppError, ErrorCode, Remedy};
 use crate::i18n::t;
-use crate::session::SessionStore;
+use crate::session::{ResultStore, SessionStore};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,25 +50,98 @@ impl HotkeyState {
     }
 }
 
+/// The keys as a person reads them: "Win" for what the parser calls Super.
+pub fn shown(accelerator: &str) -> String {
+    accelerator
+        .split('+')
+        .map(|key| {
+            let key = key.trim();
+            match key.to_ascii_lowercase().as_str() {
+                "super" | "cmd" | "command" => "Win",
+                "control" | "commandorcontrol" | "cmdorctrl" => "Ctrl",
+                "option" => "Alt",
+                "space" => t("Space", "Boşluk"),
+                _ => key,
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("+")
+}
+
+/// A shortcut that somebody chooses now: a key with Ctrl, Alt or Win
+/// (docs/site.md). Shift alone takes a letter from every other app.
 fn parse(accelerator: &str) -> Result<Shortcut, String> {
+    let shortcut = parse_saved(accelerator)?;
+    if shortcut
+        .mods
+        .intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER)
+    {
+        return Ok(shortcut);
+    }
+    Err(needs_more(accelerator))
+}
+
+fn needs_more(accelerator: &str) -> String {
+    let keys = shown(accelerator);
+    t(
+        format!("Other apps need {keys}. Add Ctrl, Alt or Win."),
+        format!("{keys} tek başına olmaz. Ctrl, Alt ya da Win ekleyin."),
+    )
+}
+
+/// One that stands in the file. 1.0.2 let people choose Shift with a function
+/// key: whoever did keeps it until they choose another.
+fn parse_saved(accelerator: &str) -> Result<Shortcut, String> {
     let trimmed = accelerator.trim();
     if trimmed.is_empty() {
-        return Err(t("Hotkey cannot be empty.", "Kısayol boş olamaz.").into());
+        return Err(t("Press at least two keys.", "En az iki tuşa basın.").into());
     }
-    // A modifier-less binding would hijack every keystroke in every app.
-    if !trimmed.contains('+') {
-        return Err(t(
-            "A hotkey needs at least one modifier, for example Alt+Shift+T.",
-            "Kısayolda en az bir değiştirici tuş olmalı, örneğin Alt+Shift+T.",
-        )
-        .into());
-    }
-    Shortcut::from_str(trimmed).map_err(|e| {
+    let keys = shown(trimmed);
+    let shortcut = Shortcut::from_str(trimmed).map_err(|_| {
         t(
-            format!("\"{trimmed}\" isn't a valid hotkey ({e})."),
-            format!("\"{trimmed}\" geçerli bir kısayol değil ({e})."),
+            format!("{keys} cannot be used as a shortcut. Choose other keys."),
+            format!("{keys} kısayol olarak kullanılamıyor. Başka tuşlar seçin."),
         )
-    })
+    })?;
+    let strong = Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER;
+    let function_key = format!("{:?}", shortcut.key)
+        .strip_prefix('F')
+        .is_some_and(|number| number.parse::<u8>().is_ok());
+    let enough = shortcut.mods.intersects(strong)
+        || (function_key && shortcut.mods.contains(Modifiers::SHIFT));
+    if !enough {
+        return Err(needs_more(trimmed));
+    }
+    Ok(shortcut)
+}
+
+/// Why no shortcut works, for the notice in Settings.
+pub fn not_registered(wanted: &str) -> AppError {
+    let keys = shown(wanted);
+    let message = parse_saved(wanted).err().unwrap_or_else(|| {
+        t(
+            format!("Another app uses {keys}."),
+            format!("{keys} başka bir uygulamada kullanılıyor."),
+        )
+    });
+    AppError::new(ErrorCode::HotkeyConflict, message)
+        .with_action(t(
+            "Until you choose a new shortcut, click the icon beside the clock.",
+            "Yeni bir kısayol seçene kadar saatin yanındaki simgeye tıklayın.",
+        ))
+        .with_remedy(Remedy::ChangeShortcut)
+}
+
+/// Register what a person chose, if it is a shortcut at all.
+pub fn choose(app: &AppHandle, accelerator: &str) -> HotkeyResult {
+    match parse(accelerator) {
+        Ok(_) => register(app, accelerator),
+        Err(message) => HotkeyResult {
+            ok: false,
+            active: app.state::<HotkeyState>().active().unwrap_or_default(),
+            message: Some(message),
+        },
+    }
 }
 
 /// Register `accelerator`, replacing whatever is currently bound.
@@ -78,7 +152,7 @@ pub fn register(app: &AppHandle, accelerator: &str) -> HotkeyResult {
     let state = app.state::<HotkeyState>();
     let previous = state.active();
 
-    let shortcut = match parse(accelerator) {
+    let shortcut = match parse_saved(accelerator) {
         Ok(shortcut) => shortcut,
         Err(message) => {
             return HotkeyResult {
@@ -92,7 +166,7 @@ pub fn register(app: &AppHandle, accelerator: &str) -> HotkeyResult {
     // Release the old binding first; holding both would leave a stale global
     // hook if the new one succeeds.
     if let Some(old) = &previous {
-        if let Ok(old_shortcut) = parse(old) {
+        if let Ok(old_shortcut) = parse_saved(old) {
             let _ = app.global_shortcut().unregister(old_shortcut);
         }
     }
@@ -124,7 +198,7 @@ pub fn register(app: &AppHandle, accelerator: &str) -> HotkeyResult {
             // Put the old binding back so the app stays usable.
             let mut restored = String::new();
             if let Some(old) = previous {
-                if let Ok(old_shortcut) = parse(&old) {
+                if let Ok(old_shortcut) = parse_saved(&old) {
                     let handle = app.clone();
                     if app
                         .global_shortcut()
@@ -144,15 +218,13 @@ pub fn register(app: &AppHandle, accelerator: &str) -> HotkeyResult {
             HotkeyResult {
                 ok: false,
                 active: restored,
-                message: Some(t(
-                    format!(
-                        "{accelerator} is already used by another app. Pick a different combination."
-                    ),
-                    format!(
-                        "{accelerator} başka bir uygulama tarafından kullanılıyor. Farklı bir \
-                         kombinasyon seçin."
-                    ),
-                )),
+                message: Some({
+                    let keys = shown(accelerator);
+                    t(
+                        format!("Another app uses {keys}. Choose other keys."),
+                        format!("{keys} başka bir uygulamada kullanılıyor. Başka tuşlar seçin."),
+                    )
+                }),
             }
         }
     }
@@ -162,15 +234,17 @@ pub fn register(app: &AppHandle, accelerator: &str) -> HotkeyResult {
 fn on_triggered(app: &AppHandle) {
     let sessions = app.state::<SessionStore>();
 
+    let results = app.state::<ResultStore>();
+
     // F3: pressing the hotkey while an overlay is open is a no-op, not a
     // nested capture.
     if sessions.is_active() {
         return;
     }
 
-    if let Err(e) = crate::pipeline::begin_capture(app, &sessions) {
+    if let Err(e) = crate::pipeline::begin_capture(app, &sessions, &results) {
         warn!(error = %e, "capture_failed_to_start");
-        crate::ipc::emit_error(app, &e);
+        crate::pipeline::show_fault(app, &results, e);
     }
 }
 
@@ -190,11 +264,38 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_modifierless_binding() {
+    fn rejects_what_every_other_app_needs() {
         // Binding a bare letter would swallow typing in every application.
-        let err = parse("T").unwrap_err();
-        assert!(err.contains("modifier"));
-        assert!(parse("F1").is_err());
+        for keys in ["T", "F1", "Shift+T", "Shift+1", "Shift+Space"] {
+            let err = parse(keys).unwrap_err();
+            assert!(err.contains("Ctrl, Alt or Win"), "{keys}: {err}");
+        }
+    }
+
+    #[test]
+    fn shift_with_a_function_key_works_only_if_it_was_saved_before() {
+        for keys in ["Shift+F9", "Shift+F12"] {
+            assert!(parse(keys).is_err(), "{keys} can still be chosen");
+            assert!(parse_saved(keys).is_ok(), "{keys} of 1.0.2 is lost");
+        }
+        assert!(parse_saved("Shift+T").is_err());
+    }
+
+    #[test]
+    fn keys_are_shown_as_they_stand_on_the_keyboard() {
+        use crate::i18n::{with_lang, Lang};
+        assert_eq!(shown("Ctrl+Super+Space"), "Ctrl+Win+Space");
+        with_lang(Lang::Tr, || assert_eq!(shown("Alt+Space"), "Alt+Boşluk"));
+    }
+
+    #[test]
+    fn the_notice_names_the_keys_and_the_reason() {
+        let taken = not_registered("Super+T");
+        assert_eq!(taken.message, "Another app uses Win+T.");
+        assert_eq!(taken.code, ErrorCode::HotkeyConflict);
+        assert_eq!(taken.remedy, Some(Remedy::ChangeShortcut));
+        // Typed into the file by hand: nobody else uses it, it cannot work.
+        assert!(not_registered("F5").message.contains("Add Ctrl"));
     }
 
     #[test]

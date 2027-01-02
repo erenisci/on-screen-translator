@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "on-screen-translator",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "identifier": "dev.erenisci.on-screen-translator",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -13,7 +13,7 @@
     "withGlobalTauri": false,
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' otr: http://otr.localhost https://otr.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost",
+      "csp": "default-src 'self'; img-src 'self' otr: http://otr.localhost https://otr.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "assetProtocol": { "enable": false, "scope": [] }
     }
   },
@@ -22,9 +22,10 @@
     "targets": ["msi", "nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
     "category": "Utility",
-    "shortDescription": "On-screen OCR and instant translation",
-    "longDescription": "Press a hotkey, drag a box around any text on screen, and read it in your own language. OCR runs locally; only the extracted text is sent to the translation provider you choose.",
+    "shortDescription": "Reads and translates text on your screen",
+    "longDescription": "Press a shortcut, drag a box around any text on your screen and read it in your language. The picture of your screen never leaves this computer.",
     "copyright": "Copyright (c) 2026 Eren İşci. MIT licensed.",
+    "resources": { "../THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt" },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "allowDowngrades": false
@@ -34,6 +35,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU4QzEzN0FCMTcxRjExQzEKUldUQkVSOFhxemZCNklLSVRyY0prWjNDUmo5OXFKc3dGbmlwM3g4T1BZT2lXRGxsd2h3M0lIQnMK",
+      "requireSignedVersion": true,
       "endpoints": [
         "https://github.com/erenisci/on-screen-translator/releases/latest/download/latest.json"
       ],

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <rect id="rim" x="1" y="2" width="27" height="28" rx="4" fill="#77828d"/>
+  <rect id="tile" x="2" y="3" width="25" height="26" rx="3" fill="#15191e"/>
+  <rect id="source-1" x="5" y="7" width="16" height="3" fill="#ffffff"/>
+  <rect id="mark" x="1" y="14" width="31" height="11" fill="#ffd60a"/>
+  <rect id="translation-1" x="5" y="18" width="7" height="3" fill="#15191e"/>
+  <rect id="translation-2" x="14" y="18" width="14" height="3" fill="#15191e"/>
+</svg>

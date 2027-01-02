@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MESSAGES, resolveUiLanguage, setLanguage, t, type MessageKey } from './i18n';
+import { MESSAGES, resolveUiLanguage, setLanguage, split, t, type MessageKey } from './i18n';
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -53,5 +53,25 @@ describe('t', () => {
 
   it('leaves an unfilled placeholder visible rather than printing "undefined"', () => {
     expect(t('ocr.canRead')).toContain('{list}');
+  });
+});
+
+describe('split', () => {
+  beforeEach(() => setLanguage('en'));
+  afterEach(() => setLanguage('en'));
+
+  it('gives text and placeholders in the order of the language', () => {
+    expect(split('start.tryKeys')[1]).toEqual({ slot: 'keys' });
+    setLanguage('tr');
+    expect(split('start.tryKeys')[0]).toEqual({ slot: 'keys' });
+  });
+
+  it('loses nothing of the message', () => {
+    for (const key of Object.keys(MESSAGES.en) as MessageKey[]) {
+      const whole = split(key)
+        .map((part) => ('slot' in part ? `{${part.slot}}` : part.text))
+        .join('');
+      expect(whole, key).toBe(MESSAGES.en[key]);
+    }
   });
 });

@@ -2,7 +2,7 @@ import type { ThemePreference } from './types';
 
 /**
  * Resolve the user's theme preference to "light" or "dark" and put it on the
- * document root, where the CSS (and Tailwind's `dark:` variant) reads it.
+ * document root, where the tokens in index.css read it.
  *
  * "system" follows Windows live: the media query fires when the user flips
  * the OS theme with a window open.

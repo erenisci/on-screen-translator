@@ -5,8 +5,9 @@ import { getLanguage, type UiLang } from './i18n';
  * (src-tauri/src/translate/lang.rs): ISO 639-1, plus "zh-TW" for Traditional
  * Chinese.
  *
- * Each language is shown in its own name first. Someone looking for their
- * language scans for the word they would write, not for its English name.
+ * A language is called by its name in the interface language everywhere ("This
+ * text is already in Turkish"). Lists add its own name behind it: whoever reads
+ * neither English nor Turkish looks for the word they would write themselves.
  */
 
 export interface Language {
@@ -81,16 +82,32 @@ export function normalizeLang(tag: string): string {
   return aliases[primary] ?? primary;
 }
 
-/**
- * "Deutsch — German" in an English interface, "Deutsch — Almanca" in a Turkish
- * one; the bare tag for anything not on the list.
- */
-export function languageLabel(tag: string, uiLang: UiLang = getLanguage()): string {
+/** "German" in an English interface, "Almanca" in a Turkish one; the tag if it is not on the list. */
+export function languageName(tag: string, uiLang: UiLang = getLanguage()): string {
   const code = normalizeLang(tag);
   const found = LANGUAGES.find((l) => l.code === code);
   if (!found) return tag;
-  const inUi = uiLang === 'en' ? found.english : (nameIn(uiLang, code) ?? found.english);
-  return found.native === inUi ? found.native : `${found.native} — ${inUi}`;
+  return uiLang === 'en' ? found.english : (nameIn(uiLang, code) ?? found.english);
+}
+
+/** An entry of a list: "German — Deutsch", "Almanca — Deutsch", and only "English" for English. */
+export function languageLabel(tag: string, uiLang: UiLang = getLanguage()): string {
+  const name = languageName(tag, uiLang);
+  const native = LANGUAGES.find((l) => l.code === normalizeLang(tag))?.native;
+  return !native || native === name ? name : `${name} — ${native}`;
+}
+
+/** Every language with its name, in the order of the interface language. */
+export function languageChoices(uiLang: UiLang = getLanguage()): { code: string; name: string }[] {
+  return LANGUAGES.map(({ code }) => ({ code, name: languageName(code, uiLang) })).sort((a, b) =>
+    a.name.localeCompare(b.name, uiLang),
+  );
+}
+
+/** "English and Turkish", "İngilizce ve Türkçe". */
+export function languageList(tags: readonly string[], uiLang: UiLang = getLanguage()): string {
+  const names = tags.map((tag) => languageName(tag, uiLang));
+  return new Intl.ListFormat(uiLang, { type: 'conjunction' }).format(names);
 }
 
 /** The language's name in `uiLang`, from the browser's own locale data. */
@@ -103,10 +120,4 @@ function nameIn(uiLang: UiLang, code: string): string | null {
   } catch {
     return null;
   }
-}
-
-/** Short form for tight spaces: the language's own name. */
-export function languageName(tag: string): string {
-  const code = normalizeLang(tag);
-  return LANGUAGES.find((l) => l.code === code)?.native ?? tag;
 }

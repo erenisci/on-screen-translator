@@ -93,9 +93,13 @@ fn parse(response: &HttpResponse, has_key: bool) -> Result<Vec<String>, Translat
         return Err(match response.status {
             // A keyless request to an instance that wants one: the user has
             // to go and get a key, which is "unconfigured", not "rejected".
-            400 | 403 if about_key && !has_key => {
-                TranslateError::Unconfigured("This LibreTranslate server needs an API key.".into())
-            }
+            400 | 403 if about_key && !has_key => TranslateError::Unconfigured(
+                crate::i18n::t(
+                    "This LibreTranslate server needs a key.",
+                    "Bu LibreTranslate sunucusu bir anahtar istiyor.",
+                )
+                .into(),
+            ),
             400 | 403 if about_key => TranslateError::Auth,
             400 => TranslateError::UnsupportedLanguage(
                 "LibreTranslate rejected the language pair".into(),

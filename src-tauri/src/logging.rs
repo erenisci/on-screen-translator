@@ -6,28 +6,13 @@
 //! There is no debug flag that turns that off. People capture banking pages and
 //! private messages; a log file sits on disk and gets attached to bug reports.
 //! We log **shapes** instead: counts, dimensions, durations, confidences,
-//! language tags. See docs/operations/logging.md.
+//! language tags. See docs/security.md.
 
 use std::path::PathBuf;
 
+use tracing::{error, level_filters::LevelFilter, Metadata};
 use tracing_appender::non_blocking::WorkerGuard;
-use tracing_subscriber::{fmt, prelude::*, EnvFilter};
-
-/// Wraps captured text so logging it accidentally produces a safe line instead
-/// of a leak. The type carries the rule so a tired developer doesn't have to.
-pub struct Redacted<T>(pub T);
-
-impl<T: AsRef<str>> std::fmt::Debug for Redacted<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "[redacted: {} chars]", self.0.as_ref().chars().count())
-    }
-}
-
-impl<T: AsRef<str>> std::fmt::Display for Redacted<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Debug::fmt(self, f)
-    }
-}
+use tracing_subscriber::{filter::filter_fn, fmt, prelude::*, EnvFilter};
 
 pub fn log_dir() -> PathBuf {
     // Deliberately not tauri's path resolver: logging starts before the app is
@@ -38,6 +23,14 @@ pub fn log_dir() -> PathBuf {
         .or_else(|| std::env::var("APPDATA").ok().map(PathBuf::from))
         .unwrap_or_else(std::env::temp_dir);
     base.join("on-screen-translator").join("logs")
+}
+
+/// Libraries may warn and report errors, whatever `RUST_LOG` asks for. Below
+/// that they describe their work in full: the HTTP client writes whole
+/// addresses and headers, and with them captured text, email and keys.
+fn is_ours_or_a_warning(line: &Metadata<'_>) -> bool {
+    let ours = line.target() == "otr_lib" || line.target().starts_with("otr_lib::");
+    ours || *line.level() <= LevelFilter::WARN
 }
 
 /// Initialize tracing. The returned guard must be held for the process
@@ -53,13 +46,14 @@ pub fn init() -> Option<WorkerGuard> {
         // stderr rather than refusing to start.
         tracing_subscriber::registry()
             .with(filter)
+            .with(filter_fn(is_ours_or_a_warning))
             .with(fmt::layer())
             .init();
         return None;
     }
 
     // Daily rotation. Retention is capped so a logging tool never quietly eats
-    // a user's disk (docs/operations/logging.md).
+    // a user's disk (docs/security.md).
     let appender = tracing_appender::rolling::Builder::new()
         .rotation(tracing_appender::rolling::Rotation::DAILY)
         .filename_prefix("otr")
@@ -72,6 +66,7 @@ pub fn init() -> Option<WorkerGuard> {
 
     tracing_subscriber::registry()
         .with(filter)
+        .with(filter_fn(is_ours_or_a_warning))
         .with(fmt::layer().with_ansi(false).with_target(true))
         .with(fmt::layer().json().with_writer(writer).with_ansi(false))
         .init();
@@ -79,31 +74,31 @@ pub fn init() -> Option<WorkerGuard> {
     Some(guard)
 }
 
+/// A panic in a tray app is otherwise an invisible death: no window disappears,
+/// nothing is reported, the hotkey just stops working (NFR-R6).
+///
+/// Only the place is written. The message may quote what the code was working
+/// on, and that can be captured text (invariant 5); file and line lead to it
+/// just as well.
+pub fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}", l.file(), l.line()))
+            .unwrap_or_else(|| "unknown".into());
+        error!(location, "panic");
+        // The default hook prints the message. Only a developer's terminal
+        // gets to see it.
+        if cfg!(debug_assertions) {
+            previous(info);
+        }
+    }));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn redacted_never_reveals_its_contents() {
-        let secret = Redacted("the user's bank balance is 42");
-        let debug = format!("{secret:?}");
-        let display = format!("{secret}");
-
-        for rendered in [&debug, &display] {
-            assert!(!rendered.contains("bank"));
-            assert!(!rendered.contains("42"));
-            assert!(rendered.contains("redacted"));
-        }
-    }
-
-    #[test]
-    fn redacted_reports_a_useful_shape() {
-        // Character count, not byte count: "kaç karakter geldi" is the
-        // diagnostic question, and it must be right for non-ASCII text too.
-        assert_eq!(format!("{:?}", Redacted("merhaba")), "[redacted: 7 chars]");
-        assert_eq!(format!("{:?}", Redacted("şğüöçı")), "[redacted: 6 chars]");
-        assert_eq!(format!("{:?}", Redacted("")), "[redacted: 0 chars]");
-    }
 
     #[test]
     fn log_dir_is_under_the_app_namespace() {

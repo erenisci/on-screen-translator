@@ -1,53 +1,221 @@
-@import 'tailwindcss';
+/* Only what stands in src/ gives class names: not docs, not work/. */
+@import 'tailwindcss' source('..');
 
 /*
- * `dark:` follows the app's theme setting (src/lib/theme.ts), which itself
- * follows Windows unless the user picked light or dark explicitly.
+ * The look of every window, docs/design.md. A colour is changed here and there
+ * and nowhere else; no component holds one of its own.
  */
-@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
-
-/* Design tokens. Deliberately few — three small windows, no design system yet. */
-@theme {
-  --color-scrim: rgb(0 0 0 / 0.3);
-  --color-selection: #38bdf8;
-  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+:root {
+  /* On the root, or the scroll bar follows Windows and not the theme. */
+  color-scheme: light;
+  --page: #ffffff;
+  --side: #eef1f3;
+  --ink: #15191e;
+  --soft: #56606a;
+  --line: #dfe4e8;
+  --edge: #7e8791;
+  --off: #7e8791;
+  --danger: #b3261e;
+  --on-danger: #ffffff;
+  --hover: rgb(21 25 30 / 0.07);
+  --press: rgb(21 25 30 / 0.13);
+  --plate: #15191e;
+  --plate-hover: #2a3138;
+  --plate-press: #3a434c;
+  --on-plate: #ffffff;
+  --mark: #ffd60a;
+  --mark-hover: #ffe14d;
+  --mark-press: #e6bf00;
+  --on-mark: #15191e;
+  --mark-edge: #15191e;
+  --window-edge: #15191e;
+  /* Over foreign pictures, the same in both themes. */
+  --over: #15191e;
+  --over-ink: #f2f4f5;
+  --over-soft: #a9b2bb;
+  --over-line: #3a434c;
+  --over-rim: rgb(255 255 255 / 0.28);
 }
 
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-  font-family: var(--font-ui);
-}
-
-/*
- * The overlay is a transparent, always-on-top window covering the whole virtual
- * desktop. Any scrollbar or bounce here would betray that it is a window.
- */
-body {
-  overflow: hidden;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-/* The panel and settings windows are ordinary surfaces and follow the theme. */
-body.otr-surface {
-  background: white;
-  color: #18181b;
-  /* An ordinary window scrolls when it must — a hidden overflow here once made
-     the bottom of Settings unreachable on a short screen. */
-  overflow-y: auto;
-}
-
-[data-theme='dark'] body.otr-surface {
-  background: #18181b;
-  color: #fafafa;
+:root[data-theme='dark'] {
   color-scheme: dark;
 }
 
-/* The panel's text is meant to be selected and copied. */
-.otr-selectable {
-  user-select: text;
-  -webkit-user-select: text;
+/* What lies over the person's own screen has one look: ink, as in dark. */
+:root[data-theme='dark'],
+.otr-over {
+  --page: #1b2026;
+  --side: #12161a;
+  --ink: #f2f4f5;
+  --soft: #a9b2bb;
+  --line: #313941;
+  --edge: #77828d;
+  --off: #77828d;
+  --danger: #ff9c94;
+  --on-danger: #15191e;
+  --hover: rgb(242 244 245 / 0.09);
+  --press: rgb(242 244 245 / 0.16);
+  --plate: #f2f4f5;
+  --plate-hover: #d9dee2;
+  --plate-press: #c3cad0;
+  --on-plate: #15191e;
+  --mark-edge: #ffd60a;
+  --window-edge: #8a949e;
+}
+
+@theme inline {
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  --font-title: 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+  --text-hint: 12px;
+  --text-hint--line-height: 16px;
+  --text-ui: 14px;
+  --text-ui--line-height: 20px;
+  --text-title: 24px;
+  --text-title--line-height: 32px;
+  --radius-mark: 2px;
+  --radius-control: 4px;
+  --radius-window: 6px;
+  --color-page: var(--page);
+  --color-side: var(--side);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-off: var(--off);
+  --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
+  --color-hover: var(--hover);
+  --color-press: var(--press);
+  --color-plate: var(--plate);
+  --color-plate-hover: var(--plate-hover);
+  --color-plate-press: var(--plate-press);
+  --color-on-plate: var(--on-plate);
+  --color-mark: var(--mark);
+  --color-mark-hover: var(--mark-hover);
+  --color-mark-press: var(--mark-press);
+  --color-on-mark: var(--on-mark);
+  --color-mark-edge: var(--mark-edge);
+  --color-window-edge: var(--window-edge);
+  --color-over: var(--over);
+  --color-over-ink: var(--over-ink);
+  --color-over-soft: var(--over-soft);
+  --color-over-line: var(--over-line);
+  --color-over-rim: var(--over-rim);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+
+  /*
+   * No window scrolls as a whole: a bounce or a bar would betray the page in
+   * it. Settings and panel scroll inside, where there is too much.
+   * Words of controls cannot be marked, contents can (select-text).
+   */
+  body {
+    overflow: hidden;
+    font: 400 14px/20px var(--font-ui);
+    color: var(--ink);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  ::selection {
+    background: var(--mark);
+    color: var(--on-mark);
+  }
+
+  button,
+  input,
+  select {
+    transition:
+      background-color 80ms,
+      border-color 80ms,
+      color 80ms;
+  }
+
+  /* The open list of a select: never in the yellow of a marked one. */
+  option {
+    background: var(--page);
+    color: var(--ink);
+    font-weight: 400;
+  }
+
+  input::placeholder {
+    color: var(--soft);
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .otr-over :focus-visible {
+    outline-color: var(--over-ink);
+    outline-offset: -4px;
+  }
+
+  /* A title takes the focus when its place opens; it is no control. */
+  [tabindex='-1']:is(h1):focus {
+    outline: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition: none !important;
+    }
+  }
+}
+
+/* Chosen: yellow, and in light an ink line under it, because yellow alone has 1.4 to 1 on white. */
+@utility otr-chosen {
+  background: var(--mark);
+  color: var(--on-mark);
+  font-weight: 600;
+  box-shadow: inset 0 -2px var(--mark-edge);
+  forced-color-adjust: none;
+}
+
+/* Contrast themes of Windows: the tokens become system colours. */
+@media (forced-colors: active) {
+  :root,
+  :root[data-theme='dark'] {
+    --page: Canvas;
+    --side: Canvas;
+    --ink: CanvasText;
+    --soft: CanvasText;
+    --line: CanvasText;
+    --edge: ButtonText;
+    --off: GrayText;
+    --danger: CanvasText;
+    --on-danger: Canvas;
+    --hover: transparent;
+    --press: transparent;
+    --window-edge: CanvasText;
+    --plate: CanvasText;
+    --on-plate: Canvas;
+    --plate-hover: Highlight;
+    --plate-press: Highlight;
+    --mark: Highlight;
+    --mark-hover: Highlight;
+    --mark-press: Highlight;
+    --on-mark: HighlightText;
+    --mark-edge: Highlight;
+  }
+
+  :is(button, select, input):hover:not(:focus-visible) {
+    outline: 1px solid Highlight;
+  }
+
+  /* The overlay lies on a foreign picture and keeps its colours. */
+  .otr-over {
+    forced-color-adjust: none;
+    --mark: #ffd60a;
+    --on-mark: #15191e;
+  }
 }

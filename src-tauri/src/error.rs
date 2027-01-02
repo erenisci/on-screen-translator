@@ -1,6 +1,6 @@
 //! The error taxonomy that crosses the IPC boundary.
 //!
-//! Two rules from docs/operations/error-handling.md shape this file:
+//! Two rules from docs/architecture.md shape this file:
 //!
 //! 1. **Errors are typed, not strings.** The UI matches on `ErrorCode` and
 //!    never parses a message, so a new failure mode means a new code.
@@ -13,10 +13,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::t;
+use crate::i18n::{language_name, t};
 
 /// Stable, machine-readable. Generated into `src/lib/types.gen.ts`; keep the
-/// table in docs/architecture/api.md in step.
+/// table in docs/api.md in step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
@@ -26,6 +26,7 @@ pub enum ErrorCode {
     OcrLangMissing,
     OcrFailed,
     ProviderUnconfigured,
+    ProviderAddress,
     ProviderAuth,
     ProviderRateLimit,
     ProviderUnavailable,
@@ -33,6 +34,18 @@ pub enum ErrorCode {
     SettingsCorrupt,
     UpdateFailed,
     Internal,
+}
+
+/// The one button that fits a fault. The core decides which, because it knows
+/// the cause; the page only draws it (docs/site.md, Panel).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
+pub enum Remedy {
+    TryAgain,
+    OpenSettings,
+    OpenLanguageSettings,
+    ChangeShortcut,
 }
 
 /// What the frontend receives from every rejected command.
@@ -50,10 +63,14 @@ pub struct AppError {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub action_url: Option<String>,
+    /// Missing when no button helps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub remedy: Option<Remedy>,
     /// Technical context for the log. Never shown by default.
     ///
     /// MUST NOT contain an API key, captured text, image data, or a user path
-    /// outside the app's own directory (docs/operations/logging.md).
+    /// outside the app's own directory (docs/security.md).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub detail: Option<String>,
@@ -66,6 +83,7 @@ impl AppError {
             message: message.into(),
             action: None,
             action_url: None,
+            remedy: None,
             detail: None,
         }
     }
@@ -80,6 +98,11 @@ impl AppError {
         self
     }
 
+    pub fn with_remedy(mut self, remedy: Remedy) -> Self {
+        self.remedy = Some(remedy);
+        self
+    }
+
     pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = Some(detail.into());
         self
@@ -89,29 +112,38 @@ impl AppError {
         Self::new(
             ErrorCode::Internal,
             t(
-                "Something went wrong inside the app.",
-                "Uygulamanın içinde bir sorun oluştu.",
+                "Something went wrong in the app.",
+                "Uygulamada bir sorun oluştu.",
             ),
         )
         .with_action(t(
-            "Try again. If it keeps happening, open the log from the tray menu.",
-            "Tekrar deneyin. Sürerse, simge menüsünden günlük klasörünü açın.",
+            "Try again. If it keeps happening, quit the app and start it again.",
+            "Yeniden deneyin. Düzelmezse uygulamadan çıkıp yeniden açın.",
         ))
         .with_detail(detail)
     }
 
     pub fn capture_failed(detail: impl Into<String>) -> Self {
-        Self::new(
-            ErrorCode::CaptureFailed,
-            t("Couldn't capture the screen.", "Ekran görüntüsü alınamadı."),
+        Self::no_picture(
+            t(
+                "Could not take a picture of the screen.",
+                "Ekran görüntüsü alınamadı.",
+            ),
+            detail,
         )
-        // TD-07: exclusive fullscreen is the usual cause, and switching to
-        // borderless is the only thing the user can actually do about it.
-        .with_action(t(
-            "If a game or video player is running fullscreen, try borderless windowed mode.",
-            "Tam ekranda bir oyun ya da video oynatıcı varsa, kenarlıksız pencere moduna geçin.",
-        ))
-        .with_detail(detail)
+    }
+
+    /// TD-07: a fullscreen game or protected video is the usual cause, and
+    /// leaving fullscreen is the only thing the person can do about it.
+    fn no_picture(message: &str, detail: impl Into<String>) -> Self {
+        Self::new(ErrorCode::CaptureFailed, message)
+            .with_action(t(
+                "If a game or video fills the screen, switch it to borderless or windowed mode. \
+                 Then press the shortcut again.",
+                "Tam ekran bir oyun ya da video açıksa kenarlıksız ya da pencere moduna alın, \
+                 sonra kısayola yeniden basın.",
+            ))
+            .with_detail(detail)
     }
 
     /// Not every empty result is a failure: pointing at a blank area is normal
@@ -119,34 +151,12 @@ impl AppError {
     pub fn no_text_found() -> Self {
         Self::new(
             ErrorCode::NoTextFound,
-            t(
-                "No text found in that selection.",
-                "Seçilen alanda yazı bulunamadı.",
-            ),
+            t("No text found here.", "Burada yazı bulunamadı."),
         )
         .with_action(t(
-            "Try selecting a slightly larger area.",
-            "Biraz daha geniş bir alan seçmeyi deneyin.",
+            "Draw the box a little larger.",
+            "Kutuyu biraz daha geniş çizin.",
         ))
-    }
-
-    /// Not implemented yet — used while a milestone is still open.
-    ///
-    /// Better than a missing command, which surfaces to the user as an opaque
-    /// "command not found" with no hint that the feature simply isn't built.
-    pub fn not_implemented(what: &str, milestone: &str) -> Self {
-        Self::new(
-            ErrorCode::Internal,
-            t(
-                format!("{what} isn't implemented yet."),
-                format!("{what} henüz yapılmadı."),
-            ),
-        )
-        .with_action(t(
-            format!("This arrives in {milestone}. See docs/project/roadmap.md."),
-            format!("{milestone} ile gelecek. Bkz. docs/project/roadmap.md."),
-        ))
-        .with_detail(format!("unimplemented: {what} ({milestone})"))
     }
 }
 
@@ -201,42 +211,32 @@ impl From<CaptureError> for AppError {
             CaptureError::SelectionTooSmall => AppError::new(
                 ErrorCode::CaptureFailed,
                 t(
-                    "That selection was too small to read.",
-                    "Seçilen alan okunamayacak kadar küçük.",
+                    "This box is too small to read.",
+                    "Bu kutu okunamayacak kadar küçük.",
                 ),
             )
             .with_action(t(
-                "Drag a box around the text you want translated.",
-                "Çevirmek istediğiniz yazının çevresine bir kutu çizin.",
+                "Draw it around the whole text.",
+                "Kutuyu yazının tamamının çevresine çizin.",
             )),
 
             CaptureError::SelectionOutsideFrame => AppError::new(
                 ErrorCode::CaptureFailed,
                 t(
-                    "That selection is outside the captured screen.",
-                    "Seçilen alan yakalanan ekranın dışında.",
+                    "This box is outside the screen.",
+                    "Bu kutu ekranın dışında kalıyor.",
                 ),
             )
-            .with_action(t(
-                "Press the hotkey again and reselect.",
-                "Kısayola yeniden basıp tekrar seçin.",
-            )),
+            .with_action(t("Press the shortcut again.", "Kısayola yeniden basın.")),
 
             // TD-07: not "no text found" — we never saw the screen at all.
-            err @ CaptureError::BlankFrame => AppError::new(
-                ErrorCode::CaptureFailed,
+            err @ CaptureError::BlankFrame => AppError::no_picture(
                 t(
-                    "Windows returned a black image of the screen.",
-                    "Windows ekranın siyah bir görüntüsünü verdi.",
+                    "The picture of the screen came out black.",
+                    "Ekran görüntüsü simsiyah çıktı.",
                 ),
-            )
-            .with_action(t(
-                "Press the hotkey again. If a game or video is in exclusive fullscreen, \
-                 switch it to borderless windowed mode.",
-                "Kısayola yeniden basın. Tam ekranda bir oyun ya da video varsa \
-                 kenarlıksız pencere moduna geçin.",
-            ))
-            .with_detail(err.to_string()),
+                err.to_string(),
+            ),
 
             // The rest are environmental or our own bugs: one honest message,
             // with the specifics kept for the log.
@@ -257,34 +257,36 @@ impl From<crate::ocr::OcrError> for AppError {
             // FR-34: the most likely OCR failure by far, and the one the user
             // can actually fix — so it names the language and links to the
             // place that installs it.
-            OcrError::LanguageUnavailable { requested } => AppError::new(
-                ErrorCode::OcrLangMissing,
-                t(
-                    format!("Windows can't recognize text in \"{requested}\" yet."),
-                    format!("Windows henüz \"{requested}\" dilindeki yazıyı tanıyamıyor."),
-                ),
-            )
-            .with_action(t(
-                "Install that language's text-recognition pack in Windows language settings, \
-                 then try again.",
-                "Windows dil ayarlarından o dilin metin tanıma paketini yükleyip tekrar deneyin.",
-            ))
-            .with_action_url(WINDOWS_LANGUAGE_SETTINGS),
+            OcrError::LanguageUnavailable { requested } => {
+                let language = language_name(&requested);
+                AppError::new(
+                    ErrorCode::OcrLangMissing,
+                    t(
+                        format!("Windows cannot read {language} yet."),
+                        format!("Windows henüz {language} okuyamıyor."),
+                    ),
+                )
+                .with_action(t(
+                    "Add the language in Windows, then draw the box again.",
+                    "Dili Windows'a ekleyin, sonra kutuyu yeniden çizin.",
+                ))
+                .with_action_url(WINDOWS_LANGUAGE_SETTINGS)
+                .with_remedy(Remedy::OpenLanguageSettings)
+            }
 
             OcrError::NoLanguages => AppError::new(
                 ErrorCode::OcrLangMissing,
                 t(
-                    "Windows has no text-recognition pack installed.",
-                    "Windows'ta yüklü bir metin tanıma paketi yok.",
+                    "Windows has no language for reading text yet.",
+                    "Windows'ta yazı okumak için yüklü dil yok.",
                 ),
             )
             .with_action(t(
-                "Add a language with optical character recognition in Windows language settings, \
-                 then try again.",
-                "Windows dil ayarlarından optik karakter tanıma özellikli bir dil ekleyip \
-                 tekrar deneyin.",
+                "Add one in Windows, then draw the box again.",
+                "Windows'a bir dil ekleyin, sonra kutuyu yeniden çizin.",
             ))
-            .with_action_url(WINDOWS_LANGUAGE_SETTINGS),
+            .with_action_url(WINDOWS_LANGUAGE_SETTINGS)
+            .with_remedy(Remedy::OpenLanguageSettings),
 
             // FR-35: pointing at a blank area is normal use, not an error.
             OcrError::NoText => AppError::no_text_found(),
@@ -292,23 +294,20 @@ impl From<crate::ocr::OcrError> for AppError {
             OcrError::ImageTooLarge { width, height, max } => AppError::new(
                 ErrorCode::OcrFailed,
                 t(
-                    "That selection is too large to read in one pass.",
-                    "Seçilen alan tek seferde okunamayacak kadar büyük.",
+                    "This box is too large to read at once.",
+                    "Bu kutu tek seferde okunamayacak kadar büyük.",
                 ),
             )
-            .with_action(t("Select a smaller area.", "Daha küçük bir alan seçin."))
+            .with_action(t("Draw a smaller one.", "Daha küçük bir kutu çizin."))
             .with_detail(format!("{width}x{height} exceeds the engine maximum {max}")),
 
             other => AppError::new(
                 ErrorCode::OcrFailed,
-                t(
-                    "Couldn't read the text in that selection.",
-                    "Seçilen alandaki yazı okunamadı.",
-                ),
+                t("The text could not be read.", "Yazı okunamadı."),
             )
             .with_action(t(
-                "Try again, or drag a slightly larger box around the text.",
-                "Tekrar deneyin ya da yazının çevresine biraz daha geniş bir kutu çizin.",
+                "Draw the box again, a little larger.",
+                "Kutuyu biraz daha geniş, yeniden çizin.",
             ))
             .with_detail(other.to_string()),
         }
@@ -331,92 +330,191 @@ pub fn translate_error(
 
     match err {
         TranslateError::Unconfigured(reason) => {
-            AppError::new(ErrorCode::ProviderUnconfigured, reason).with_action(t(
-                "Open Settings → Translation to finish setting it up.",
-                "Kurulumu tamamlamak için Ayarlar → Çeviri bölümünü açın.",
-            ))
+            AppError::new(ErrorCode::ProviderUnconfigured, reason)
+                .with_action(t(
+                    "Enter it in Settings. The text that was read is below.",
+                    "Ayarlar'da girin. Okunan yazı aşağıda duruyor.",
+                ))
+                .with_remedy(Remedy::OpenSettings)
         }
-        TranslateError::Auth => AppError::new(
-            ErrorCode::ProviderAuth,
+        TranslateError::UnknownService => AppError::new(
+            ErrorCode::ProviderUnconfigured,
             t(
-                format!("{name} didn't accept the API key."),
-                format!("{name} API anahtarını kabul etmedi."),
+                "This version does not know the service in your settings. Nothing was sent.",
+                "Bu sürüm, ayarlarınızdaki çeviri servisini tanımıyor. Hiçbir şey gönderilmedi.",
             ),
         )
         .with_action(t(
-            "Check the key in Settings → Translation, then use Test connection.",
-            "Ayarlar → Çeviri'deki anahtarı kontrol edip \"Bağlantıyı test et\"e basın.",
-        )),
+            "Choose a service in Settings. The text that was read is below.",
+            "Ayarlar'da bir servis seçin. Okunan yazı aşağıda duruyor.",
+        ))
+        .with_remedy(Remedy::OpenSettings),
+        TranslateError::SettingsUnreadable => AppError::new(
+            ErrorCode::SettingsCorrupt,
+            t(
+                "Your settings cannot be read right now. Nothing was sent.",
+                "Ayarlarınız şu anda okunamıyor. Hiçbir şey gönderilmedi.",
+            ),
+        )
+        .with_action(t(
+            "Try again in a moment. If it keeps happening, quit the app and start it again, \
+             then check your settings.",
+            "Biraz sonra yeniden deneyin. Düzelmezse uygulamadan çıkıp yeniden açın, sonra \
+             ayarlarınızı kontrol edin.",
+        ))
+        .with_remedy(Remedy::TryAgain),
+        TranslateError::Address(fault) => address_error(fault),
+        TranslateError::KeyForOtherAddress => AppError::new(
+            ErrorCode::ProviderUnconfigured,
+            t(
+                "The server needs a key. The saved one is for another server and was not sent.",
+                "Sunucu bir anahtar istiyor. Kayıtlı anahtar başka bir sunucunun, bu yüzden \
+                 gönderilmedi.",
+            ),
+        )
+        .with_action(t(
+            "Enter the key for this server in Settings.",
+            "Ayarlar'da bu sunucunun anahtarını girin.",
+        ))
+        .with_remedy(Remedy::OpenSettings),
+        TranslateError::Auth => AppError::new(
+            ErrorCode::ProviderAuth,
+            t(
+                format!("{name} did not accept the key."),
+                format!("{name} anahtarı kabul etmedi."),
+            ),
+        )
+        .with_action(t(
+            "Check the key in Settings.",
+            "Ayarlar'daki anahtarı kontrol edin.",
+        ))
+        .with_remedy(Remedy::OpenSettings),
         TranslateError::QuotaExceeded if provider == ProviderId::MyMemory => AppError::new(
             ErrorCode::ProviderRateLimit,
             t(
-                "Today's free translation allowance is used up.",
+                "Today's free translations are used up.",
                 "Bugünkü ücretsiz çeviri hakkı doldu.",
             ),
         )
         .with_action(t(
-            "Add your email in Settings → Translation to raise the free daily limit tenfold, \
-             or try again tomorrow.",
-            "Günlük ücretsiz sınırı on katına çıkarmak için Ayarlar → Çeviri'ye e-postanızı \
-             ekleyin ya da yarın tekrar deneyin.",
-        )),
+            "Add your email in Settings for ten times as much, or try again tomorrow.",
+            "E-postanızı Ayarlar'a eklerseniz hak on katına çıkar. Yoksa yarın yeniden deneyin.",
+        ))
+        .with_remedy(Remedy::OpenSettings),
         TranslateError::QuotaExceeded => AppError::new(
             ErrorCode::ProviderRateLimit,
             t(
-                format!("Your {name} quota is used up."),
-                format!("{name} kotanız doldu."),
+                format!("{name} says your allowance is used up."),
+                format!("{name} kullanım hakkınızın dolduğunu bildirdi."),
             ),
         )
         .with_action(t(
-            "Check your plan with the provider, or switch provider in Settings.",
-            "Servisteki planınızı kontrol edin ya da Ayarlar'dan başka bir servis seçin.",
-        )),
+            "Check your plan there, or choose another service in Settings.",
+            "Oradaki planınıza bakın ya da Ayarlar'da başka bir servis seçin.",
+        ))
+        .with_remedy(Remedy::OpenSettings),
         TranslateError::RateLimited => AppError::new(
             ErrorCode::ProviderRateLimit,
             t(
-                format!("{name} is getting too many requests right now."),
-                format!("{name} şu anda çok fazla istek alıyor."),
+                format!("{name} is busy right now."),
+                format!("{name} şu anda çok yoğun."),
             ),
         )
         .with_action(t(
-            "Wait a few seconds and select the text again.",
-            "Birkaç saniye bekleyip yazıyı yeniden seçin.",
-        )),
+            "Wait a few seconds, then try again.",
+            "Birkaç saniye bekleyip yeniden deneyin.",
+        ))
+        .with_remedy(Remedy::TryAgain),
+        // No button: the language select stands right above this message.
         TranslateError::UnsupportedLanguage(_) => AppError::new(
             ErrorCode::ProviderUnavailable,
             t(
-                format!("{name} can't translate between these two languages."),
+                format!("{name} cannot translate between these two languages."),
                 format!("{name} bu iki dil arasında çeviri yapamıyor."),
             ),
         )
         .with_action(t(
-            "Pick another target language, or another provider in Settings.",
-            "Başka bir hedef dil ya da Ayarlar'dan başka bir servis seçin.",
+            "Choose another language above, or another service in Settings.",
+            "Yukarıdan başka bir dil ya da Ayarlar'da başka bir servis seçin.",
         )),
         TranslateError::Network(_) => AppError::new(
             ErrorCode::ProviderUnavailable,
             t(
-                format!("Couldn't reach {name}."),
-                format!("{name} servisine ulaşılamadı."),
+                format!("{name} cannot be reached."),
+                format!("{name} ile bağlantı kurulamadı."),
             ),
         )
-        .with_action(t(
-            "Check your internet connection, then select the text again.",
-            "İnternet bağlantınızı kontrol edip yazıyı yeniden seçin.",
-        )),
+        .with_action(match provider {
+            // Often a server of one's own, which the internet has no part in.
+            ProviderId::LibreTranslate | ProviderId::Llm => t(
+                "Check that the server is running and that its address in Settings is right.",
+                "Sunucunun çalıştığını ve Ayarlar'daki adresin doğru olduğunu kontrol edin.",
+            ),
+            _ => t(
+                "Check your internet connection, then try again.",
+                "İnternet bağlantınızı kontrol edip yeniden deneyin.",
+            ),
+        })
+        .with_remedy(Remedy::TryAgain),
         TranslateError::Http(_) | TranslateError::BadResponse(_) => AppError::new(
             ErrorCode::ProviderUnavailable,
             t(
-                format!("{name} didn't give a usable answer."),
-                format!("{name} kullanılabilir bir yanıt vermedi."),
+                format!("{name} sent no usable answer."),
+                format!("{name} anlaşılır bir yanıt göndermedi."),
             ),
         )
         .with_action(t(
-            "Try again in a moment, or switch provider in Settings.",
-            "Biraz sonra tekrar deneyin ya da Ayarlar'dan başka bir servis seçin.",
-        )),
+            "Try again in a moment, or choose another service in Settings.",
+            "Biraz sonra yeniden deneyin ya da Ayarlar'da başka bir servis seçin.",
+        ))
+        .with_remedy(Remedy::TryAgain),
     }
     .with_detail(detail)
+}
+
+/// An address in Settings that cannot be used (ADR-0011). Says which rule it
+/// broke and what to type instead. The address itself is not repeated: this
+/// text may end up in a log or a screenshot.
+fn address_error(fault: crate::translate::address::AddressFault) -> AppError {
+    use crate::translate::address::AddressFault;
+
+    let (message, action) = match fault {
+        AddressFault::NotAnAddress => (
+            t(
+                "The server address is not complete.",
+                "Sunucu adresi tam değil.",
+            ),
+            t(
+                "It begins with https:// or http://, for example http://192.168.1.10:5000.",
+                "Adres https:// ya da http:// ile başlar, örneğin http://192.168.1.10:5000.",
+            ),
+        ),
+        AddressFault::Unencrypted => (
+            t(
+                "The connection to the server is not encrypted. Nothing was sent.",
+                "Sunucu bağlantısı şifreli değil. Hiçbir şey gönderilmedi.",
+            ),
+            t(
+                "Use https://. Plain http:// works only for this computer and for number \
+                 addresses in your own network, for example http://192.168.1.10:5000.",
+                "https:// kullanın. http:// yalnızca bu bilgisayar ve kendi ağınızdaki sayısal \
+                 adresler için çalışır, örneğin http://192.168.1.10:5000.",
+            ),
+        ),
+        AddressFault::HoldsLogin => (
+            t(
+                "The server address contains a name or password. Nothing was sent.",
+                "Sunucu adresinde kullanıcı adı ya da parola var. Hiçbir şey gönderilmedi.",
+            ),
+            t(
+                "Remove them from the address, and the @ too. A key goes into the key field.",
+                "Bunları @ işaretiyle birlikte adresten silin. Anahtar kendi alanına yazılır.",
+            ),
+        ),
+    };
+    AppError::new(ErrorCode::ProviderAddress, message)
+        .with_action(action)
+        .with_remedy(Remedy::OpenSettings)
 }
 
 #[cfg(test)]
@@ -428,7 +526,7 @@ mod tests {
     #[test]
     fn every_user_facing_error_is_translated() {
         use crate::i18n::{with_lang, Lang};
-        use crate::translate::{ProviderId, TranslateError};
+        use crate::translate::{address::AddressFault, ProviderId, TranslateError};
 
         let build = || -> Vec<AppError> {
             let mut all: Vec<AppError> = vec![
@@ -451,6 +549,12 @@ mod tests {
                 .into(),
             ];
             for err in [
+                TranslateError::UnknownService,
+                TranslateError::SettingsUnreadable,
+                TranslateError::Address(AddressFault::NotAnAddress),
+                TranslateError::Address(AddressFault::Unencrypted),
+                TranslateError::Address(AddressFault::HoldsLogin),
+                TranslateError::KeyForOtherAddress,
                 TranslateError::Auth,
                 TranslateError::QuotaExceeded,
                 TranslateError::RateLimited,
@@ -463,6 +567,10 @@ mod tests {
             all.push(translate_error(
                 TranslateError::QuotaExceeded,
                 ProviderId::MyMemory,
+            ));
+            all.push(translate_error(
+                TranslateError::Network("x".into()),
+                ProviderId::Llm,
             ));
             all
         };
@@ -486,7 +594,7 @@ mod tests {
         use crate::translate::{ProviderId, TranslateError};
 
         let errors = [
-            TranslateError::Unconfigured("DeepL needs an API key.".into()),
+            TranslateError::Unconfigured("DeepL needs a key.".into()),
             TranslateError::Auth,
             TranslateError::RateLimited,
             TranslateError::QuotaExceeded,
@@ -514,6 +622,68 @@ mod tests {
         assert!(app.action.unwrap().contains("email"));
     }
 
+    /// The table "Which remedy belongs to which fault" (docs/api.md).
+    #[test]
+    fn every_fault_offers_the_one_button_that_helps() {
+        use crate::ocr::OcrError;
+        use crate::translate::{address::AddressFault, ProviderId, TranslateError as E};
+
+        let of = |err: E| translate_error(err, ProviderId::LibreTranslate).remedy;
+        for err in [
+            E::Unconfigured("x".into()),
+            E::KeyForOtherAddress,
+            E::Address(AddressFault::NotAnAddress),
+            E::Address(AddressFault::Unencrypted),
+            E::Address(AddressFault::HoldsLogin),
+            E::Auth,
+            E::QuotaExceeded,
+        ] {
+            assert_eq!(of(err.clone()), Some(Remedy::OpenSettings), "{err:?}");
+        }
+        let free = translate_error(E::QuotaExceeded, ProviderId::MyMemory);
+        assert_eq!(free.remedy, Some(Remedy::OpenSettings));
+        for err in [
+            E::Network("x".into()),
+            E::RateLimited,
+            E::Http(500),
+            E::BadResponse("x".into()),
+        ] {
+            assert_eq!(of(err.clone()), Some(Remedy::TryAgain), "{err:?}");
+        }
+        assert_eq!(of(E::UnsupportedLanguage("x".into())), None);
+
+        for err in [
+            OcrError::NoLanguages,
+            OcrError::LanguageUnavailable {
+                requested: "ja".into(),
+            },
+        ] {
+            let app: AppError = err.into();
+            assert_eq!(app.remedy, Some(Remedy::OpenLanguageSettings));
+        }
+        for app in [
+            AppError::no_text_found(),
+            AppError::capture_failed("x"),
+            CaptureError::BlankFrame.into(),
+            CaptureError::SelectionTooSmall.into(),
+            OcrError::ImageTooLarge {
+                width: 1,
+                height: 1,
+                max: 1,
+            }
+            .into(),
+        ] {
+            assert_eq!(app.remedy, None, "{}", app.message);
+        }
+    }
+
+    #[test]
+    fn a_remedy_travels_in_snake_case() {
+        let err = AppError::new(ErrorCode::HotkeyConflict, "x").with_remedy(Remedy::ChangeShortcut);
+        let json = serde_json::to_string(&err).unwrap();
+        assert!(json.contains(r#""remedy":"change_shortcut""#), "{json}");
+    }
+
     #[test]
     fn error_codes_serialize_to_the_wire_format_the_ui_matches_on() {
         // These strings are a contract with src/lib/types.ts. Changing one
@@ -524,6 +694,7 @@ mod tests {
             (ErrorCode::OcrLangMissing, "\"OCR_LANG_MISSING\""),
             (ErrorCode::OcrFailed, "\"OCR_FAILED\""),
             (ErrorCode::ProviderUnconfigured, "\"PROVIDER_UNCONFIGURED\""),
+            (ErrorCode::ProviderAddress, "\"PROVIDER_ADDRESS\""),
             (ErrorCode::ProviderAuth, "\"PROVIDER_AUTH\""),
             (ErrorCode::ProviderRateLimit, "\"PROVIDER_RATE_LIMIT\""),
             (ErrorCode::ProviderUnavailable, "\"PROVIDER_UNAVAILABLE\""),
@@ -580,7 +751,7 @@ mod tests {
         .into();
 
         assert_eq!(err.code, ErrorCode::OcrLangMissing);
-        assert!(err.message.contains("\"ja\""));
+        assert_eq!(err.message, "Windows cannot read Japanese yet.");
         assert_eq!(err.action_url.as_deref(), Some(WINDOWS_LANGUAGE_SETTINGS));
     }
 

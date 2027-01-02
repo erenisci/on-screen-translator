@@ -1,5 +1,5 @@
 //! Translation: the provider trait, the result types, and the one place in the
-//! codebase that talks to the network (project-structure.md).
+//! codebase that talks to the network (docs/architecture.md).
 //!
 //! ADR-0003 puts every provider behind `TranslationProvider`; ADR-0006 picks
 //! MyMemory as the keyless default and explains the one exception to "one
@@ -14,6 +14,7 @@
 //!   never a URL (MyMemory puts the text in the query string) and never a
 //!   response body (which can echo the text back).
 
+pub mod address;
 pub mod batch;
 pub mod deepl;
 pub mod google;
@@ -27,12 +28,13 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::capture::Rect;
+use crate::capture::{Rect, Room};
 use crate::error::AppError;
 use crate::ocr::OcrResult;
+use crate::secrets::StoredKey;
 use crate::settings::Settings;
 
-pub use http::{HttpRequest, HttpResponse, Transport, TransportError, UreqTransport};
+pub use http::{Gate, HttpRequest, HttpResponse, Transport, TransportError, UreqTransport};
 
 /// Every provider the app can talk to. The string form is what `settings.json`
 /// and the frontend use.
@@ -73,14 +75,16 @@ impl ProviderId {
         }
     }
 
-    /// User-facing name, used in error copy.
+    /// User-facing name. Every sentence has it at the beginning, so neither
+    /// language needs an ending on it.
     pub fn display_name(self) -> &'static str {
+        use crate::i18n::t;
         match self {
             ProviderId::MyMemory => "MyMemory",
             ProviderId::LibreTranslate => "LibreTranslate",
             ProviderId::DeepL => "DeepL",
-            ProviderId::Google => "Google Translate",
-            ProviderId::Llm => "the LLM endpoint",
+            ProviderId::Google => t("Google Translate", "Google Çeviri"),
+            ProviderId::Llm => t("Your AI model", "Yapay zekâ modeliniz"),
         }
     }
 
@@ -130,9 +134,29 @@ pub trait TranslationProvider: Send + Sync {
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum TranslateError {
     /// The provider needs something the user hasn't set. The string is
-    /// user-facing ("DeepL needs an API key").
+    /// user-facing ("DeepL needs a key").
     #[error("not configured: {0}")]
     Unconfigured(String),
+
+    /// The settings name a service this version does not know. Nothing was
+    /// sent, above all not to another service.
+    #[error("unknown service in the settings")]
+    UnknownService,
+
+    /// The settings could not be read, so nobody knows which service was
+    /// chosen. Nothing was sent.
+    #[error("the settings could not be read")]
+    SettingsUnreadable,
+
+    /// The address the person gave this service cannot be used. Nothing was
+    /// sent, above all not to some other address (ADR-0011).
+    #[error("address: {0:?}")]
+    Address(address::AddressFault),
+
+    /// The service wants a key, and the saved one belongs to another address,
+    /// so it was not sent there (ADR-0011).
+    #[error("the saved key belongs to another address")]
+    KeyForOtherAddress,
 
     #[error("credentials rejected")]
     Auth,
@@ -185,6 +209,8 @@ pub struct TranslatedLine {
     /// The colour behind the source text, RGB, so the translation can be
     /// painted in the colours of the app it covers. `None` = unknown.
     pub background: Option<[u8; 3]>,
+    /// Empty ground around `bbox`.
+    pub room: Room,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
@@ -245,6 +271,8 @@ pub struct Block {
     pub line_height: i32,
     /// Filled in by the pipeline from the frozen frame; see `TranslatedLine`.
     pub background: Option<[u8; 3]>,
+    /// As `background`.
+    pub room: Room,
 }
 
 /// Group OCR lines into the blocks `assemble` already decided on.
@@ -280,6 +308,7 @@ pub fn blocks_from_ocr(ocr: &OcrResult) -> Vec<Block> {
                     confidence: line.confidence,
                     line_height: line.bbox.h,
                     background: None,
+                    room: Room::default(),
                 });
                 heights.push((i64::from(line.bbox.h), 1));
                 current = Some(line.block_id);
@@ -419,6 +448,7 @@ pub fn translate_input(
                         confidence: block.confidence,
                         line_height: block.line_height,
                         background: block.background,
+                        room: block.room,
                     })
                     .collect();
             }
@@ -435,25 +465,60 @@ fn finish(mut result: TranslateResult, started: std::time::Instant) -> Translate
     result
 }
 
+/// The address a key for this service belongs to under these settings.
+///
+/// `None` for services whose address is fixed in the code. An address that
+/// cannot be used, or is missing, is a fault: an empty LibreTranslate field
+/// means the public server, a refused one never does (ADR-0011).
+pub fn key_address(settings: &Settings, id: ProviderId) -> Result<Option<String>, TranslateError> {
+    let endpoint = match id {
+        ProviderId::MyMemory | ProviderId::DeepL | ProviderId::Google => return Ok(None),
+        ProviderId::LibreTranslate => settings
+            .libretranslate_endpoint
+            .as_deref()
+            .unwrap_or(libretranslate::DEFAULT_ENDPOINT),
+        ProviderId::Llm => settings.llm_endpoint.as_deref().ok_or_else(|| {
+            TranslateError::Unconfigured(
+                crate::i18n::t(
+                    "The AI model needs a server address.",
+                    "Yapay zekâ modeli için sunucu adresi gerekli.",
+                )
+                .into(),
+            )
+        })?,
+    };
+    address::check(endpoint)
+        .map(Some)
+        .map_err(TranslateError::Address)
+}
+
 /// Build the configured provider. `key` comes from `secrets.rs` and is
-/// handed straight to the provider that sends it.
+/// handed straight to the provider that sends it — if it belongs to the
+/// address that provider will talk to. This is the only place a stored key
+/// turns into a sent one, so the comparison cannot be forgotten elsewhere.
 pub fn build_provider(
     settings: &Settings,
-    key: Option<String>,
+    key: Option<StoredKey>,
     transport: Arc<dyn Transport>,
 ) -> Result<Box<dyn TranslationProvider>, TranslateError> {
-    let id = ProviderId::parse(&settings.provider).unwrap_or(ProviderId::MyMemory);
-    let key = key.filter(|k| !k.trim().is_empty());
+    let id = ProviderId::parse(&settings.provider).ok_or(TranslateError::UnknownService)?;
+    let address = key_address(settings, id)?;
+    let key = key.filter(|k| !k.value.trim().is_empty());
+
+    let withheld = key
+        .as_ref()
+        .is_some_and(|k| address.is_some() && k.address != address);
+    let key = key.filter(|_| !withheld).map(|k| k.value);
 
     if id.requires_key() && key.is_none() {
         let name = id.display_name();
         return Err(TranslateError::Unconfigured(crate::i18n::t(
-            format!("{name} needs an API key."),
-            format!("{name} için bir API anahtarı gerekli."),
+            format!("{name} needs a key."),
+            format!("{name} için bir anahtar gerekli."),
         )));
     }
 
-    Ok(match id {
+    let provider: Box<dyn TranslationProvider> = match id {
         ProviderId::MyMemory => Box::new(mymemory::MyMemory::new(
             transport,
             settings.mymemory_email.clone(),
@@ -469,27 +534,104 @@ pub fn build_provider(
         ProviderId::DeepL => Box::new(deepl::DeepL::new(transport, key.unwrap_or_default())),
         ProviderId::Google => Box::new(google::Google::new(transport, key.unwrap_or_default())),
         ProviderId::Llm => {
-            let endpoint = settings.llm_endpoint.clone().ok_or_else(|| {
-                TranslateError::Unconfigured(
-                    crate::i18n::t(
-                        "The AI model has no endpoint URL set.",
-                        "Yapay zeka modeli için adres girilmemiş.",
-                    )
-                    .into(),
-                )
-            })?;
             let model = settings.llm_model.clone().ok_or_else(|| {
                 TranslateError::Unconfigured(
                     crate::i18n::t(
-                        "The AI model has no model name set.",
-                        "Yapay zeka modeli için model adı girilmemiş.",
+                        "The AI model needs a model name.",
+                        "Yapay zekâ modeli için model adı gerekli.",
                     )
                     .into(),
                 )
             })?;
+            // `key_address` above has refused a missing endpoint already.
+            let endpoint = settings.llm_endpoint.clone().unwrap_or_default();
             Box::new(llm::Llm::new(transport, endpoint, model, key))
         }
+    };
+    Ok(if withheld {
+        Box::new(WithoutItsKey(provider))
+    } else {
+        provider
     })
+}
+
+/// A service that runs without the saved key, because that belongs to another
+/// address. Many need none (a local model, a server at home), so this is no
+/// fault by itself. If the service does ask for one, the answer must not be
+/// "your key was rejected": it was never sent.
+struct WithoutItsKey(Box<dyn TranslationProvider>);
+
+impl TranslationProvider for WithoutItsKey {
+    fn id(&self) -> ProviderId {
+        self.0.id()
+    }
+
+    fn translate(
+        &self,
+        segments: &[String],
+        source: Option<&str>,
+        target: &str,
+    ) -> Result<Vec<String>, TranslateError> {
+        self.0
+            .translate(segments, source, target)
+            .map_err(|e| match e {
+                TranslateError::Auth | TranslateError::Unconfigured(_) => {
+                    TranslateError::KeyForOtherAddress
+                }
+                other => other,
+            })
+    }
+
+    fn max_chars_per_request(&self) -> usize {
+        self.0.max_chars_per_request()
+    }
+
+    fn max_segments_per_request(&self) -> usize {
+        self.0.max_segments_per_request()
+    }
+}
+
+/// How a service stands with the current settings, for the Settings window.
+/// Found out without a request, and without ever showing a key.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
+pub struct ProviderStatus {
+    /// A key is saved and belongs to the address that is set now.
+    pub key_ready: bool,
+    /// Set when a key is saved that is *not* used, because it belongs to this
+    /// other address (`https://host:port`). Empty text: saved by an old
+    /// version, and its address is not known.
+    pub other_key_address: Option<String>,
+    /// Why translating would fail before anything is sent: an address that
+    /// cannot be used, a missing key, a missing model name.
+    pub problem: Option<AppError>,
+}
+
+pub fn provider_status(
+    settings: &Settings,
+    id: ProviderId,
+    key: Option<StoredKey>,
+) -> ProviderStatus {
+    let settings = Settings {
+        provider: id.as_str().to_string(),
+        ..settings.clone()
+    };
+    let fits = match (&key, key_address(&settings, id)) {
+        (Some(key), Ok(address)) => address.is_none() || key.address == address,
+        _ => false,
+    };
+    let other_key_address = key
+        .as_ref()
+        .filter(|_| !fits)
+        .map(|k| k.address.clone().unwrap_or_default());
+    ProviderStatus {
+        key_ready: fits,
+        other_key_address,
+        problem: build_provider(&settings, key, UreqTransport::shared())
+            .err()
+            .map(|e| crate::error::translate_error(e, id)),
+    }
 }
 
 #[cfg(test)]
@@ -596,6 +738,7 @@ mod tests {
                     confidence: None,
                     line_height: 30,
                     background: None,
+                    room: Room::default(),
                 })
                 .collect(),
             source: source.map(Into::into),
@@ -740,9 +883,7 @@ mod tests {
     fn a_missing_key_is_a_translation_failure_not_a_lost_capture() {
         let result = translate_input(
             &input(&["Hello"], Some("en")),
-            Err(TranslateError::Unconfigured(
-                "DeepL needs an API key.".into(),
-            )),
+            Err(TranslateError::Unconfigured("DeepL needs a key.".into())),
             ProviderId::DeepL,
             "tr",
         );
@@ -779,9 +920,212 @@ mod tests {
                 provider: provider.into(),
                 ..Default::default()
             };
-            let built = build_provider(&settings, Some("   ".into()), transport.clone());
+            let built = build_provider(&settings, stored("   ", None), transport.clone());
             assert!(matches!(built, Err(TranslateError::Unconfigured(_))));
         }
+    }
+
+    fn stored(value: &str, address: Option<&str>) -> Option<StoredKey> {
+        Some(StoredKey {
+            value: value.into(),
+            address: address.map(Into::into),
+        })
+    }
+
+    fn libretranslate_at(endpoint: Option<&str>) -> Settings {
+        let mut settings = Settings {
+            provider: "libretranslate".into(),
+            libretranslate_endpoint: endpoint.map(Into::into),
+            ..Default::default()
+        };
+        // As every loaded and every saved file goes through it.
+        settings.normalize();
+        settings
+    }
+
+    fn llm_at(endpoint: &str) -> Settings {
+        Settings {
+            provider: "llm".into(),
+            llm_endpoint: Some(endpoint.into()),
+            llm_model: Some("m".into()),
+            ..Default::default()
+        }
+    }
+
+    /// Translate one word with these settings and report what was sent.
+    fn attempt(
+        settings: &Settings,
+        key: Option<StoredKey>,
+        status: u16,
+        body: &str,
+    ) -> (Arc<http::testing::Recorder>, TranslateResult) {
+        let recorder = Arc::new(http::testing::Recorder::replying(status, body));
+        let id = ProviderId::parse(&settings.provider).unwrap();
+        let text = input(&["private words"], Some("en"));
+        let result = match build_provider(settings, key, recorder.clone()) {
+            Ok(p) => translate_input(&text, Ok(p.as_ref()), id, "tr"),
+            Err(e) => translate_input(&text, Err(e), id, "tr"),
+        };
+        (recorder, result)
+    }
+
+    #[test]
+    fn a_refused_address_sends_nothing_to_anybody() {
+        for bad in [
+            "http://nas:5000",
+            "http://libretranslate.example",
+            "192.168.1.10:5000",
+            "https://me:pw@translate.invalid",
+        ] {
+            let (recorder, result) = attempt(
+                &libretranslate_at(Some(bad)),
+                stored("k", Some("https://libretranslate.com")),
+                200,
+                r#"{"translatedText":["x"]}"#,
+            );
+            assert!(recorder.sent.lock().unwrap().is_empty(), "{bad} was sent");
+            let error = result.error.expect("a named fault");
+            assert_eq!(error.code, ErrorCode::ProviderAddress, "{bad}");
+            assert!(error.action.is_some());
+            // Invariant 9.
+            assert_eq!(result.full_source, "private words");
+        }
+    }
+
+    #[test]
+    fn only_an_empty_address_means_the_public_server() {
+        for empty in [None, Some(""), Some("   ")] {
+            let (recorder, _) = attempt(&libretranslate_at(empty), None, 200, "{}");
+            assert_eq!(recorder.last().url, "https://libretranslate.com/translate");
+        }
+    }
+
+    #[test]
+    fn a_server_in_the_own_network_works_without_tls() {
+        let (recorder, result) = attempt(
+            &libretranslate_at(Some("http://192.168.1.10:5000")),
+            None,
+            200,
+            r#"{"translatedText":["özel sözler"]}"#,
+        );
+        assert_eq!(recorder.last().url, "http://192.168.1.10:5000/translate");
+        assert!(result.error.is_none());
+    }
+
+    #[test]
+    fn a_key_never_goes_to_an_address_it_was_not_entered_for() {
+        for other in [
+            "https://gateway.invalid/v1",
+            "https://api.openai.com:8443/v1",
+            "https://api.openai.com.gateway.invalid/v1",
+        ] {
+            for address in [Some("https://api.openai.com"), None] {
+                let (recorder, _) = attempt(&llm_at(other), stored("sk-a", address), 200, "{}");
+                assert_eq!(recorder.header("Authorization"), None, "{other}");
+            }
+        }
+        let (recorder, _) = attempt(
+            &libretranslate_at(Some("http://192.168.1.10:5000")),
+            stored("k-a", Some("https://libretranslate.com")),
+            200,
+            "{}",
+        );
+        assert!(recorder.last().body.unwrap().get("api_key").is_none());
+    }
+
+    #[test]
+    fn a_key_still_goes_to_its_own_address() {
+        let key = || stored("sk-a", Some("https://api.openai.com"));
+        for path in ["/v1", "/v1/", "/v2/chat/completions"] {
+            let (recorder, _) = attempt(
+                &llm_at(&format!("https://api.openai.com{path}")),
+                key(),
+                200,
+                "{}",
+            );
+            assert_eq!(
+                recorder.header("Authorization").as_deref(),
+                Some("Bearer sk-a")
+            );
+        }
+        // DeepL and Google have one address; their old entries name none.
+        let google = Settings {
+            provider: "google".into(),
+            ..Default::default()
+        };
+        let (recorder, _) = attempt(&google, stored("g-key", None), 200, "{}");
+        assert_eq!(recorder.header("X-Goog-Api-Key").as_deref(), Some("g-key"));
+    }
+
+    #[test]
+    fn a_service_that_wants_the_withheld_key_gets_a_true_message() {
+        let (_, result) = attempt(
+            &llm_at("https://gateway.invalid/v1"),
+            stored("sk-a", Some("https://api.openai.com")),
+            401,
+            "{}",
+        );
+        let error = result.error.unwrap();
+        assert_eq!(error.code, ErrorCode::ProviderUnconfigured);
+        assert!(error.message.contains("another server"));
+
+        // With the right key a refusal is still a refusal.
+        let (_, result) = attempt(
+            &llm_at("https://api.openai.com/v1"),
+            stored("sk-a", Some("https://api.openai.com")),
+            401,
+            "{}",
+        );
+        assert_eq!(result.error.unwrap().code, ErrorCode::ProviderAuth);
+    }
+
+    #[test]
+    fn settings_can_tell_how_a_service_stands() {
+        let openai = || stored("sk-a", Some("https://api.openai.com"));
+
+        let ready = provider_status(
+            &llm_at("https://api.openai.com/v1"),
+            ProviderId::Llm,
+            openai(),
+        );
+        assert!(ready.key_ready && ready.problem.is_none());
+        assert_eq!(ready.other_key_address, None);
+
+        let moved = provider_status(&llm_at("https://b.invalid/v1"), ProviderId::Llm, openai());
+        assert!(!moved.key_ready && moved.problem.is_none());
+        assert_eq!(
+            moved.other_key_address.as_deref(),
+            Some("https://api.openai.com")
+        );
+
+        // The status of a service that is not the chosen one.
+        let refused = provider_status(
+            &Settings {
+                libretranslate_endpoint: Some("http://nas:5000".into()),
+                ..Default::default()
+            },
+            ProviderId::LibreTranslate,
+            None,
+        );
+        assert_eq!(refused.problem.unwrap().code, ErrorCode::ProviderAddress);
+
+        let deepl = provider_status(&Settings::default(), ProviderId::DeepL, None);
+        assert_eq!(deepl.problem.unwrap().code, ErrorCode::ProviderUnconfigured);
+    }
+
+    #[test]
+    fn an_old_key_belongs_to_the_address_it_was_sent_to() {
+        let at = |s: &Settings, id| key_address(s, id).unwrap();
+        // 1.0.2 sent it to the public server when the field was empty.
+        assert_eq!(
+            at(&libretranslate_at(None), ProviderId::LibreTranslate).as_deref(),
+            Some("https://libretranslate.com")
+        );
+        assert_eq!(
+            at(&llm_at("http://localhost:11434/v1"), ProviderId::Llm).as_deref(),
+            Some("http://localhost:11434")
+        );
+        assert_eq!(at(&Settings::default(), ProviderId::DeepL), None);
     }
 
     #[test]

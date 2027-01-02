@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 const here = import.meta.dirname;
 
 // Three windows, three entry points. Each is created on demand by the Rust core
-// and destroyed after use — see docs/architecture/system-design.md.
+// and destroyed after use — see docs/architecture.md.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
 

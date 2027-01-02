@@ -12,7 +12,7 @@
 #   ./scripts/e2e-smoke.ps1 -Exe src-tauri/target/debug/on-screen-translator.exe -Out $env:TEMP/otr-e2e -PanelShot
 #   ./scripts/e2e-smoke.ps1 -Exe ... -Dark -FontPx 16 -Text "One line of light text."
 #
-# The app log (tray -> Open log folder) records the crop rect, OCR and translate timings.
+# The app log (Settings -> About -> log folder) records the crop rect, OCR and translate timings.
 
 param(
   [string]$Exe,
@@ -91,7 +91,7 @@ Shot '0-target' $sx $sy $sw $sh
 
 $proc = $null
 if (-not $NoLaunch) {
-  $proc = Start-Process -FilePath $Exe -PassThru
+  $proc = Start-Process -FilePath $Exe -ArgumentList '--autostart' -PassThru  # or Settings covers the test window
   Start-Sleep -Milliseconds 2500
 }
 

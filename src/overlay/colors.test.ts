@@ -1,25 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { boxColors, luma, selectionTone } from './colors';
+import { boxColors, contrast, type Rgb } from './colors';
+
+const BLACK = 'rgb(0 0 0)';
+const WHITE = 'rgb(255 255 255)';
+const textOn = (background: Rgb): Rgb =>
+  boxColors(background).text === BLACK ? [0, 0, 0] : [255, 255, 255];
 
 describe('boxColors', () => {
-  it('keeps the source background and puts dark text on a light one', () => {
-    const colors = boxColors([250, 250, 250]);
-    expect(colors.background).toBe('rgb(250 250 250)');
-    expect(colors.text).toBe('rgb(17 17 17)');
+  it('keeps the source background and puts black text on a light one', () => {
+    expect(boxColors([250, 250, 250])).toEqual({ background: 'rgb(250 250 250)', text: BLACK });
   });
 
-  it('puts light text on a dark one', () => {
-    expect(boxColors([32, 32, 36]).text).toBe('rgb(245 245 245)');
+  it('puts white text on a dark one', () => {
+    expect(boxColors([32, 32, 36]).text).toBe(WHITE);
   });
 
-  it('treats saturated mid-tones by brightness, not by channel', () => {
-    // Pure yellow is bright; pure blue is dark.
-    expect(boxColors([255, 255, 0]).text).toBe('rgb(17 17 17)');
-    expect(boxColors([0, 0, 255]).text).toBe('rgb(245 245 245)');
+  it('decides by contrast, not by brightness', () => {
+    // Bright green and mid grey: the old limit of 140 put white text on both.
+    expect(boxColors([0, 200, 0]).text).toBe(BLACK);
+    expect(boxColors([128, 128, 128]).text).toBe(BLACK);
+    expect(boxColors([0, 0, 255]).text).toBe(WHITE);
   });
 
-  it('falls back to white when the background is unknown', () => {
-    expect(boxColors(null).background).toBe('rgb(255 255 255)');
+  it('can be read on every possible ground', () => {
+    let worst = 21;
+    for (let r = 0; r <= 255; r += 5) {
+      for (let g = 0; g <= 255; g += 5) {
+        for (let b = 0; b <= 255; b += 5) {
+          worst = Math.min(worst, contrast([r, g, b], textOn([r, g, b])));
+        }
+      }
+    }
+    expect(worst).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('falls back to ink with white text when nothing was sampled', () => {
+    expect(boxColors(null)).toEqual({ background: 'var(--over)', text: WHITE });
   });
 
   it('never uses a translucent background', () => {
@@ -29,34 +45,10 @@ describe('boxColors', () => {
   });
 });
 
-describe('luma', () => {
-  it('spans 0 to 255', () => {
-    expect(luma([0, 0, 0])).toBe(0);
-    expect(luma([255, 255, 255])).toBe(255);
-  });
-});
-
-describe('selectionTone', () => {
-  it('calls a dark-mode screen dark and a document light', () => {
-    expect(
-      selectionTone([
-        [30, 30, 30],
-        [40, 40, 44],
-      ]),
-    ).toBe('dark');
-    expect(selectionTone([[250, 250, 250]])).toBe('light');
-  });
-
-  it('ignores lines with no sampled background, and gives up with none', () => {
-    expect(selectionTone([null, [20, 20, 20]])).toBe('dark');
-    expect(selectionTone([null])).toBeNull();
-    expect(selectionTone([])).toBeNull();
-  });
-});
-
-describe('the box edge', () => {
-  it('is clearly visible on both light and dark backgrounds', () => {
-    expect(boxColors([20, 20, 20]).ring).toBe('rgb(255 255 255 / 0.55)');
-    expect(boxColors([250, 250, 250]).ring).toBe('rgb(0 0 0 / 0.35)');
+describe('contrast', () => {
+  it('spans 1 to 21, in either order', () => {
+    expect(contrast([0, 0, 0], [255, 255, 255])).toBeCloseTo(21);
+    expect(contrast([255, 255, 255], [0, 0, 0])).toBeCloseTo(21);
+    expect(contrast([90, 90, 90], [90, 90, 90])).toBe(1);
   });
 });

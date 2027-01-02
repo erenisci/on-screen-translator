@@ -12,7 +12,7 @@
 //!   structure is what makes a translation read like prose instead of a pile
 //!   of fragments.
 //!
-//! [TD-01]: ../../../docs/project/tech-debt.md
+//! [TD-01]: ../../../docs/limits.md
 
 pub mod assemble;
 pub mod windows_ocr;
@@ -149,12 +149,16 @@ pub fn default_engine() -> impl OcrEngine {
 
 /// Run an engine over a pre-processed crop and assemble the result.
 ///
+/// `apart` says whether the picture shows a border between two lines, one
+/// above the other (`BgraImage::parts`).
+///
 /// Note what this function does *not* do: it never touches the screen, never
 /// re-captures, and never logs a character of what it read (invariant 5).
 pub fn recognize(
     engine: &dyn OcrEngine,
     prepared: &Preprocessed,
     language: Option<&str>,
+    apart: &dyn Fn(&Rect, &Rect) -> bool,
 ) -> Result<OcrResult, OcrError> {
     let output = engine.recognize(&prepared.image, language)?;
 
@@ -185,7 +189,7 @@ pub fn recognize(
         return Err(OcrError::NoText);
     }
 
-    let (lines, full_text) = assemble::assemble(positioned);
+    let (lines, full_text) = assemble::assemble(positioned, apart);
 
     Ok(OcrResult {
         lines,
@@ -210,10 +214,11 @@ pub fn recognize_best(
     engine: &dyn OcrEngine,
     prepared: &Preprocessed,
     language: Option<&str>,
+    apart: &dyn Fn(&Rect, &Rect) -> bool,
 ) -> Result<OcrResult, OcrError> {
     use crate::translate::lang;
 
-    let first = recognize(engine, prepared, language)?;
+    let first = recognize(engine, prepared, language, apart)?;
     if language.is_some() {
         return Ok(first);
     }
@@ -233,7 +238,7 @@ pub fn recognize_best(
         return Ok(first);
     };
     // A failed second pass is no reason to lose a good first one.
-    Ok(recognize(engine, prepared, Some(better)).unwrap_or(first))
+    Ok(recognize(engine, prepared, Some(better), apart).unwrap_or(first))
 }
 
 #[cfg(test)]
@@ -287,7 +292,13 @@ mod tests {
         let engine = TwoRecognizers {
             calls: Default::default(),
         };
-        let result = recognize_best(&engine, &prepared_2x_on_the_left_monitor(), None).unwrap();
+        let result = recognize_best(
+            &engine,
+            &prepared_2x_on_the_left_monitor(),
+            None,
+            &|_, _| false,
+        )
+        .unwrap();
 
         assert_eq!(result.source_lang, "en-US");
         assert!(result.full_text.ends_with("in use."));
@@ -302,8 +313,13 @@ mod tests {
         let engine = TwoRecognizers {
             calls: Default::default(),
         };
-        let result =
-            recognize_best(&engine, &prepared_2x_on_the_left_monitor(), Some("tr")).unwrap();
+        let result = recognize_best(
+            &engine,
+            &prepared_2x_on_the_left_monitor(),
+            Some("tr"),
+            &|_, _| false,
+        )
+        .unwrap();
         assert_eq!(result.source_lang, "tr");
         assert_eq!(engine.calls.lock().unwrap().len(), 1);
     }
@@ -320,13 +336,19 @@ mod tests {
             )],
             language: "tr",
         };
-        let result = recognize_best(&engine, &prepared_2x_on_the_left_monitor(), None).unwrap();
+        let result = recognize_best(
+            &engine,
+            &prepared_2x_on_the_left_monitor(),
+            None,
+            &|_, _| false,
+        )
+        .unwrap();
         assert_eq!(result.source_lang, "tr");
     }
 
     /// An engine that returns whatever it was handed. The point of the trait:
     /// the whole stage is testable with no screen and no language pack
-    /// (quality/testing-strategy.md).
+    /// (docs/testing.md).
     struct FakeEngine {
         lines: Vec<RawLine>,
         language: &'static str,
@@ -379,8 +401,13 @@ mod tests {
             lines: vec![raw("Install now", 20.0, 40.0, 300.0, 24.0)],
             language: "en-US",
         };
-        let result =
-            recognize(&engine, &prepared_2x_on_the_left_monitor(), None).expect("recognize");
+        let result = recognize(
+            &engine,
+            &prepared_2x_on_the_left_monitor(),
+            None,
+            &|_, _| false,
+        )
+        .expect("recognize");
 
         assert_eq!(result.lines.len(), 1);
         // (-1600 + 20/2, 300 + 40/2) with a 150x12 box.
@@ -400,8 +427,13 @@ mod tests {
             ],
             language: "en-US",
         };
-        let result =
-            recognize(&engine, &prepared_2x_on_the_left_monitor(), None).expect("recognize");
+        let result = recognize(
+            &engine,
+            &prepared_2x_on_the_left_monitor(),
+            None,
+            &|_, _| false,
+        )
+        .expect("recognize");
         assert_eq!(result.lines.len(), 1);
         assert_eq!(result.lines[0].text, "real");
     }
@@ -413,7 +445,12 @@ mod tests {
             language: "en-US",
         };
         assert!(matches!(
-            recognize(&engine, &prepared_2x_on_the_left_monitor(), None),
+            recognize(
+                &engine,
+                &prepared_2x_on_the_left_monitor(),
+                None,
+                &|_, _| false
+            ),
             Err(OcrError::NoText)
         ));
     }
@@ -424,8 +461,13 @@ mod tests {
             lines: vec![raw("text", 0.0, 0.0, 100.0, 20.0)],
             language: "en-US",
         };
-        let result =
-            recognize(&engine, &prepared_2x_on_the_left_monitor(), None).expect("recognize");
+        let result = recognize(
+            &engine,
+            &prepared_2x_on_the_left_monitor(),
+            None,
+            &|_, _| false,
+        )
+        .expect("recognize");
         assert_eq!(result.lines[0].confidence, None);
     }
 

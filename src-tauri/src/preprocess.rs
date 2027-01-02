@@ -2,7 +2,7 @@
 //!
 //! ADR-0002 keeps this **outside** the engine on purpose: every engine benefits
 //! from the same tuning, and the stage can be measured on its own. The ladder
-//! (FR-31, feature-specs F5) is applied **conditionally** — a large, clean,
+//! (FR-31, docs/specs/reading.md) is applied **conditionally** — a large, clean,
 //! high-contrast region is already what the engine wants, and processing it
 //! costs time and can crush the anti-aliasing the recognizer relies on:
 //!
@@ -20,7 +20,7 @@
 //! for an engine that wants a binary image.
 //!
 //! Everything here is pure: a buffer in, a buffer out, no OS calls. That is
-//! what makes it testable without a screen (quality/testing-strategy.md).
+//! what makes it testable without a screen (docs/testing.md).
 
 use std::f64::consts::PI;
 
@@ -30,7 +30,7 @@ use crate::capture::{BgraImage, Rect};
 const BPP: usize = 4;
 
 /// Under this, Windows OCR starts losing glyphs on UI text — the single
-/// biggest accuracy lever we have (feature-specs F5).
+/// biggest accuracy lever we have (docs/specs/reading.md).
 const MIN_TEXT_HEIGHT_PX: i32 = 20;
 
 /// Upscaling past 3x buys nothing: the information isn't there, and the cost
@@ -140,7 +140,7 @@ impl Preprocessed {
     /// these rectangles, so an error here puts the right text on the wrong
     /// widget. Edges are rounded outward so a box never cuts a glyph, and the
     /// result is clamped to the selection — a line box wider than the selection
-    /// is a known OCR artifact (feature-specs F7).
+    /// is a known OCR artifact (docs/specs/overlay.md).
     pub fn to_source(&self, x: f64, y: f64, w: f64, h: f64) -> Rect {
         let left = self.source.x as f64 + x / self.scale;
         let top = self.source.y as f64 + y / self.scale;

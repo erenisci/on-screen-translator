@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'src-tauri', 'src/lib/types.gen.ts'] },
+  { ignores: ['dist', 'node_modules', 'src-tauri', 'work', 'src/lib/types.gen.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -14,13 +14,13 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs.recommended.rules,
 
-      // `any` is banned — docs/engineering/coding-standards.md. Use `unknown` and narrow.
+      // `any` is banned — docs/architecture.md. Use `unknown` and narrow.
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
 
       // Invariant 8: the frontend is presentation only, and every `invoke` goes
       // through src/lib/ipc.ts. Importing the Tauri API anywhere else is the
-      // start of that boundary rotting — see docs/engineering/project-structure.md.
+      // start of that boundary rotting — see docs/architecture.md.
       'no-restricted-imports': [
         'error',
         {

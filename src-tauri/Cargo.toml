@@ -1,6 +1,6 @@
 [package]
 name = "on-screen-translator"
-version = "1.0.2"
+version = "1.1.0"
 description = "Press a key, drag a box, read it in your language."
 authors = ["Eren İşci"]
 license = "MIT"
@@ -48,6 +48,7 @@ version = "0.62"
 features = [
     "Win32_Foundation",
     "Win32_Globalization",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_HiDpi",
@@ -55,6 +56,7 @@ features = [
     # Credential Manager (secrets.rs), clipboard and the autostart Run key.
     "Win32_Security_Credentials",
     "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Registry",
     # Trimming the working set once the last window closes (NFR-P5).

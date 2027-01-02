@@ -19,6 +19,7 @@ fn block(text: &str, y: i32) -> Block {
         confidence: None,
         line_height: 30,
         background: None,
+        room: Default::default(),
     }
 }
 

@@ -11,33 +11,43 @@ export interface KeyLike {
   metaKey: boolean;
 }
 
+export type Recorded =
+  /** Only Ctrl, Alt, Shift or Win so far. */
+  | { kind: 'waiting' }
+  | { kind: 'cancelled' }
+  /** Would be taken away from every other program. */
+  | { kind: 'needsModifier'; keys: string }
+  /** A key no shortcut can be made of here. */
+  | { kind: 'unusable' }
+  | { kind: 'shortcut'; accelerator: string };
+
+const MODIFIER = /^(Control|Shift|Alt|Meta|OS)(Left|Right)?$/;
+
 /**
  * Uses `code` (the physical key) rather than `key` (the character): with
  * Shift held, or on a Turkish keyboard, `key` for the T key can be "T", "t" or
  * something else entirely, while the global shortcut is registered against
  * the physical key.
  *
- * Returns `null` until the press is a usable binding: a modifier plus one
- * non-modifier key. A bare letter as a global hotkey would swallow that letter
- * in every app on the machine.
+ * A shortcut is a key with Ctrl, Alt or Win. Shift alone is not enough: a
+ * global Shift+letter would vanish from every text field on the machine, and
+ * F5 belongs to whatever program is in front.
  */
-export function acceleratorFromEvent(event: KeyLike): string | null {
-  const key = keyName(event.code);
-  if (!key) return null;
+export function recordKey(press: KeyLike): Recorded {
+  if (MODIFIER.test(press.code)) return { kind: 'waiting' };
+  const strong = press.ctrlKey || press.altKey || press.metaKey;
+  if (press.code === 'Escape' && !strong && !press.shiftKey) return { kind: 'cancelled' };
 
-  const modifiers: string[] = [];
-  if (event.ctrlKey) modifiers.push('Ctrl');
-  if (event.altKey) modifiers.push('Alt');
-  if (event.shiftKey) modifiers.push('Shift');
-  if (event.metaKey) modifiers.push('Super');
+  const key = keyName(press.code);
+  if (!key) return { kind: 'unusable' };
 
-  // Function keys are rarely taken by apps and are fine alone with a modifier;
-  // everything else needs at least one non-Shift modifier, or Shift+letter
-  // would be stolen from every text field on the system.
-  const hasStrongModifier = event.ctrlKey || event.altKey || event.metaKey;
-  if (!hasStrongModifier && !/^F\d+$/.test(key)) return null;
-
-  return [...modifiers, key].join('+');
+  const keys: string[] = [];
+  if (press.ctrlKey) keys.push('Ctrl');
+  if (press.altKey) keys.push('Alt');
+  if (press.shiftKey) keys.push('Shift');
+  if (press.metaKey) keys.push('Super');
+  const accelerator = [...keys, key].join('+');
+  return strong ? { kind: 'shortcut', accelerator } : { kind: 'needsModifier', keys: accelerator };
 }
 
 function keyName(code: string): string | null {

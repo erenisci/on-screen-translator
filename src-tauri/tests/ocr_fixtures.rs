@@ -2,7 +2,7 @@
 //!
 //! The milestone closes when "a fixture set of real screenshots (small UI text,
 //! low contrast, monospace, a paragraph of prose) recognizes correctly, with
-//! bounding boxes that land on the right lines" (docs/project/roadmap.md).
+//! bounding boxes that land on the right lines" (the OCR milestone, docs/testing.md).
 //!
 //! The fixtures are **rendered here with GDI** rather than checked in as PNGs,
 //! for three reasons: a binary fixture can't be reviewed in a diff; text drawn
@@ -202,7 +202,7 @@ fn recognize(label: &str, crop: &BgraImage) -> Result<OcrResult, OcrError> {
 
     let started = Instant::now();
     let engine = ocr::default_engine();
-    let result = ocr::recognize(&engine, &prepared, None);
+    let result = ocr::recognize(&engine, &prepared, None, &|a, b| crop.parts(a, b));
     let ocr_ms = started.elapsed().as_millis();
 
     eprintln!(
@@ -227,7 +227,7 @@ fn recognize_unprocessed(crop: &BgraImage) -> Result<OcrResult, OcrError> {
         text_height_px: None,
     };
     let engine = ocr::default_engine();
-    ocr::recognize(&engine, &prepared, None)
+    ocr::recognize(&engine, &prepared, None, &|a, b| crop.parts(a, b))
 }
 
 fn words(text: &str) -> HashSet<String> {
@@ -469,6 +469,56 @@ fn separate_paragraphs_come_back_as_separate_blocks_in_reading_order() {
         tops.windows(2).all(|w| w[0] <= w[1]),
         "line boxes are not sorted top to bottom: {tops:?}"
     );
+}
+
+/// Blue, white and red bars with cells in them, in small letters: nothing but
+/// the picture says that these are six texts.
+#[test]
+fn cells_on_coloured_bars_are_read_as_texts_of_their_own() {
+    if !ready("coloured table") {
+        return;
+    }
+    const BLUE: Rgb = (0x1F, 0x4F, 0xA3);
+    const RED: Rgb = (0xC6, 0x28, 0x28);
+
+    let bars = [(BLUE, WHITE), (WHITE, BLACK), (RED, WHITE)];
+    let cells = [
+        ["members enter here", "open all day"],
+        ["visitors wait outside", "closed on monday"],
+        ["nobody stands here", "never open"],
+    ];
+    let bounds = Rect::new(-700, 500, 460, 72);
+    let mut pixels = Vec::new();
+    for ((ground, ink), [left, right]) in bars.into_iter().zip(cells) {
+        let bar = Rect::new(0, 0, bounds.w, 24);
+        let image = render(
+            bar,
+            20,
+            "Segoe UI",
+            ink,
+            ground,
+            &[(16, 0, left), (260, 0, right)],
+        );
+        pixels.extend_from_slice(&image.pixels);
+    }
+    let crop = BgraImage { bounds, pixels };
+
+    let result = recognize("coloured table", &crop).expect("the table should recognize");
+    assert_eq!(result.lines.len(), 6, "{:?}", result.full_text);
+    assert_eq!(result.block_count(), 6, "{:?}", result.full_text);
+    for (line, ground) in result
+        .lines
+        .iter()
+        .zip([BLUE, BLUE, WHITE, WHITE, RED, RED])
+    {
+        let (r, g, b) = ground;
+        assert_eq!(
+            crop.background_color(&line.bbox, line.bbox.h),
+            Some([r, g, b]),
+            "{}",
+            line.text
+        );
+    }
 }
 
 #[test]

@@ -13,27 +13,41 @@ message: string,
  */
 action?: string, actionUrl?: string, 
 /**
+ * Missing when no button helps.
+ */
+remedy?: Remedy, 
+/**
  * Technical context for the log. Never shown by default.
  *
  * MUST NOT contain an API key, captured text, image data, or a user path
- * outside the app's own directory (docs/operations/logging.md).
+ * outside the app's own directory (docs/security.md).
  */
 detail?: string, };
 
-export type AppInfo = { version: string, hotkey: string, degradedReasons: Array<string>, };
+export type AppInfo = { version: string, hotkey: string, 
+/**
+ * Why something works less than fully: no shortcut, settings reset.
+ */
+degradedReasons: Array<AppError>, };
 
 export type CaptureFrameInfo = { virtualBounds: Rect, monitors: Array<MonitorInfo>, frameUrl: string, sessionId: string, 
 /**
- * The overlay window's own scale factor. The frontend converts CSS to
- * physical with THIS number and nothing else (ADR-0004).
+ * The overlay window's own scale factor. Only a fallback: the page
+ * converts with its `devicePixelRatio`, and with this number if that is
+ * unusable (`coords.ts`, ADR-0004).
  */
-scaleFactor: number, };
+scaleFactor: number, 
+/**
+ * The area read last, physical pixels in virtual-desktop space. `null` if
+ * nothing was read yet or it is not completely on these screens.
+ */
+lastRegion: Rect | null, };
 
 /**
  * Stable, machine-readable. Generated into `src/lib/types.gen.ts`; keep the
- * table in docs/architecture/api.md in step.
+ * table in docs/api.md in step.
  */
-export type ErrorCode = "CAPTURE_FAILED" | "NO_TEXT_FOUND" | "OCR_LANG_MISSING" | "OCR_FAILED" | "PROVIDER_UNCONFIGURED" | "PROVIDER_AUTH" | "PROVIDER_RATE_LIMIT" | "PROVIDER_UNAVAILABLE" | "HOTKEY_CONFLICT" | "SETTINGS_CORRUPT" | "UPDATE_FAILED" | "INTERNAL";
+export type ErrorCode = "CAPTURE_FAILED" | "NO_TEXT_FOUND" | "OCR_LANG_MISSING" | "OCR_FAILED" | "PROVIDER_UNCONFIGURED" | "PROVIDER_ADDRESS" | "PROVIDER_AUTH" | "PROVIDER_RATE_LIMIT" | "PROVIDER_UNAVAILABLE" | "HOTKEY_CONFLICT" | "SETTINGS_CORRUPT" | "UPDATE_FAILED" | "INTERNAL";
 
 export type HotkeyResult = { ok: boolean, 
 /**
@@ -80,6 +94,12 @@ export type OcrResult = { lines: Array<OcrLine>,
  */
 fullText: string, sourceLang: string, engine: string, };
 
+/**
+ * What the panel shows. A fault without a result: the screen could not be
+ * captured.
+ */
+export type PanelContent = { result: TranslateResult | null, fault: AppError | null, };
+
 export type ProgressEvent = { stage: 'ocr' | 'translate', elapsedMs: number, };
 
 export type ProviderHealth = { ok: boolean, message: string, };
@@ -91,12 +111,62 @@ export type ProviderHealth = { ok: boolean, message: string, };
 export type ProviderId = "mymemory" | "libretranslate" | "deepl" | "google" | "llm";
 
 /**
+ * How a service stands with the current settings, for the Settings window.
+ * Found out without a request, and without ever showing a key.
+ */
+export type ProviderStatus = { 
+/**
+ * A key is saved and belongs to the address that is set now.
+ */
+keyReady: boolean, 
+/**
+ * Set when a key is saved that is *not* used, because it belongs to this
+ * other address (`https://host:port`). Empty text: saved by an old
+ * version, and its address is not known.
+ */
+otherKeyAddress: string | null, 
+/**
+ * Why translating would fail before anything is sent: an address that
+ * cannot be used, a missing key, a missing model name.
+ */
+problem: AppError | null, };
+
+/**
  * A rectangle in physical pixels. `x`/`y` may be negative.
  *
  * Signed on purpose: `u32` here would be a bug waiting for the first user who
  * puts a monitor to the left of their primary.
  */
 export type Rect = { x: number, y: number, w: number, h: number, };
+
+/**
+ * The one button that fits a fault. The core decides which, because it knows
+ * the cause; the page only draws it (docs/site.md, Panel).
+ */
+export type Remedy = "try_again" | "open_settings" | "open_language_settings" | "change_shortcut";
+
+/**
+ * Empty ground around a text, in physical pixels (`BgraImage::room_around`).
+ */
+export type Room = { 
+/**
+ * At most a few pixels: where a bar or a cell ends.
+ */
+above: number, 
+/**
+ * Less a margin. A longer translation may take it before its letters get
+ * smaller.
+ */
+right: number, 
+/**
+ * As `above`.
+ */
+below: number, 
+/**
+ * How far letters of the text itself reach out of the box. `above` and
+ * `below` begin after them.
+ */
+inkAbove: number, inkBelow: number, };
 
 export type Settings = { schemaVersion: number, targetLanguage: string, 
 /**
@@ -105,6 +175,8 @@ export type Settings = { schemaVersion: number, targetLanguage: string,
 sourceLanguage: string | null, hotkey: string, resultDisplayMode: 'overlay' | 'panel' | 'both', provider: ProviderId, llmEndpoint: string | null, llmModel: string | null, 
 /**
  * A self-hosted LibreTranslate server. `None` = the public instance.
+ * Like `llm_endpoint` it may hold an address that cannot be used; see
+ * `translate::address`.
  */
 libretranslateEndpoint: string | null, 
 /**
@@ -121,7 +193,23 @@ uiLanguage: 'system' | 'en' | 'tr',
  * Size of the translation text — on screen and in the panel — in
  * percent of what the app would otherwise pick. One of `TEXT_SCALES`.
  */
-textScale: number, logLevel: string, };
+textScale: number, 
+/**
+ * Whether the panel outlives its capture (ADR-0012). Added in 1.1; a file
+ * without it loads as `false`.
+ */
+keepPanel: boolean, 
+/**
+ * Read by nothing: `RUST_LOG` alone decides (docs/security.md). It stays
+ * in the file because 1.0.2 and older refuse a file without it, and
+ * going back to them must not cost anybody their settings.
+ */
+logLevel: string, };
+
+/**
+ * A place in the Settings window. `start` is the first view.
+ */
+export type SettingsPlace = "start" | "general" | "translation" | "about";
 
 export type Timings = { ocrMs: number, translateMs: number, totalMs: number, };
 
@@ -187,7 +275,11 @@ lineHeight: number,
  * The colour behind the source text, RGB, so the translation can be
  * painted in the colours of the app it covers. `None` = unknown.
  */
-background: [number, number, number] | null, };
+background: [number, number, number] | null, 
+/**
+ * Empty ground around `bbox`.
+ */
+room: Room, };
 
 /**
  * What a check found. `version` is set only when it is newer than ours.

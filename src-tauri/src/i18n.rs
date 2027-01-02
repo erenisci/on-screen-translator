@@ -5,7 +5,7 @@
 //! point where it is written, with both versions side by side:
 //!
 //! ```ignore
-//! AppError::new(code, t("Couldn't capture the screen.", "Ekran yakalanamadı."))
+//! AppError::new(code, t("No text found here.", "Burada yazı bulunamadı."))
 //! ```
 //!
 //! That keeps a message next to the code that knows why it happened, and makes
@@ -125,6 +125,35 @@ pub fn system_ui_language() -> String {
     "en".to_string()
 }
 
+/// A language by its name in the interface language: "Japanese", "Japonca".
+///
+/// Windows knows every name in English and in its own language. A Turkish
+/// interface on a Windows of another language gets the tag instead of a name
+/// in a third language.
+pub fn language_name(tag: &str) -> String {
+    use windows::core::HSTRING;
+    use windows::Win32::Globalization::{
+        GetLocaleInfoEx, LOCALE_SENGLISHLANGUAGENAME, LOCALE_SLOCALIZEDLANGUAGENAME,
+    };
+    let kind = match current() {
+        Lang::En => LOCALE_SENGLISHLANGUAGENAME,
+        Lang::Tr if Lang::from_tag(&system_ui_language()) == Some(Lang::Tr) => {
+            LOCALE_SLOCALIZEDLANGUAGENAME
+        }
+        Lang::Tr => return tag.to_string(),
+    };
+    let mut buffer = [0u16; 128];
+    // SAFETY: a valid wide string, and a buffer whose length goes along.
+    let len = unsafe { GetLocaleInfoEx(&HSTRING::from(tag), kind, Some(&mut buffer)) };
+    let name = String::from_utf16_lossy(&buffer[..(len.max(1) as usize - 1)]);
+    // Windows calls tags it does not know "Unknown language (xx)".
+    if name.is_empty() || name.contains('(') {
+        tag.to_string()
+    } else {
+        name
+    }
+}
+
 /// The script a window runs before any page script, carrying the language so
 /// the first paint is already in it. Built only from fixed language codes.
 pub fn window_script() -> String {
@@ -167,6 +196,16 @@ mod tests {
     fn t_picks_by_language() {
         assert_eq!(with_lang(Lang::En, || t("Quit", "Çık")), "Quit");
         assert_eq!(with_lang(Lang::Tr, || t("Quit", "Çık")), "Çık");
+    }
+
+    #[test]
+    fn a_language_is_named_in_english_and_an_unknown_one_keeps_its_tag() {
+        with_lang(Lang::En, || {
+            assert_eq!(language_name("ja"), "Japanese");
+            assert_eq!(language_name("de-DE"), "German");
+            assert_eq!(language_name("no such tag"), "no such tag");
+            assert_eq!(language_name("qq"), "qq");
+        });
     }
 
     #[test]

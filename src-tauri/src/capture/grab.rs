@@ -41,6 +41,32 @@ pub struct BgraImage {
     pub pixels: Vec<u8>,
 }
 
+/// Empty ground around a text, in physical pixels (`BgraImage::room_around`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "types.gen.ts"))]
+pub struct Room {
+    /// At most a few pixels: where a bar or a cell ends.
+    pub above: i32,
+    /// Less a margin. A longer translation may take it before its letters get
+    /// smaller.
+    pub right: i32,
+    /// As `above`.
+    pub below: i32,
+    /// How far letters of the text itself reach out of the box. `above` and
+    /// `below` begin after them.
+    pub ink_above: i32,
+    pub ink_below: i32,
+}
+
+/// Two colours this close in every channel are one ground. Light stripes of a
+/// table can be as near to white as #f8f9fa.
+const SAME_GROUND: u8 = 5;
+
+fn distance(a: [u8; 3], b: [u8; 3]) -> u8 {
+    (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap_or(0)
+}
+
 impl BgraImage {
     pub fn width(&self) -> i32 {
         self.bounds.w
@@ -93,25 +119,6 @@ impl BgraImage {
         out
     }
 
-    /// Crop a region given in **virtual-desktop** coordinates.
-    ///
-    /// The three steps here are the whole point of ADR-0004, in order:
-    ///
-    /// 1. clamp the selection to what was actually captured,
-    /// 2. reject a mis-click,
-    /// 3. translate virtual coordinates into buffer-local ones.
-    ///
-    /// Skipping step 3 is the classic bug that works perfectly on a single
-    /// monitor and crops the wrong screen the moment one sits to the left.
-    /// The background colour around `area`, as RGB. Used to paint each
-    /// translation in the colours of the app it covers.
-    ///
-    /// Sampled on a ring just *outside* the text's box: that ring is what
-    /// stays visible around the painted translation, and it holds almost no
-    /// ink. Inside the box, large bold text can cover half the pixels and
-    /// drag the median onto an anti-aliased edge (a pink box behind dark red
-    /// slide titles). When the ring falls off the frame — text at the very
-    /// edge of the screen — the inside of the box is the fallback.
     /// True when every pixel is pure black. That is what a failed GDI grab
     /// returns; a real desktop — taskbar, cursor-less or not — never is. Stops
     /// at the first lit pixel, so a normal frame costs next to nothing.
@@ -121,15 +128,28 @@ impl BgraImage {
             .all(|p| p[0] == 0 && p[1] == 0 && p[2] == 0)
     }
 
-    pub fn background_color(&self, area: &Rect) -> Option<[u8; 3]> {
-        self.ring_color(area).or_else(|| self.interior_color(area))
+    /// The background colour around `area`, as RGB. Used to paint each
+    /// translation in the colours of the app it covers.
+    ///
+    /// Sampled on a ring just *outside* the text's box: that ring is what
+    /// stays visible around the painted translation, and it holds almost no
+    /// ink. Inside the box, large bold text can cover half the pixels and
+    /// drag the median onto an anti-aliased edge (a pink box behind dark red
+    /// slide titles). When the ring falls off the frame — text at the very
+    /// edge of the screen — the inside of the box is the fallback.
+    ///
+    /// The distance of the ring follows the height of one line, not of the
+    /// whole paragraph: around three lines it would leave a narrow cell.
+    pub fn background_color(&self, area: &Rect, line_height: i32) -> Option<[u8; 3]> {
+        self.ring_color(area, line_height)
+            .or_else(|| self.interior_color(area))
     }
 
-    fn ring_color(&self, area: &Rect) -> Option<[u8; 3]> {
+    fn ring_color(&self, area: &Rect, line_height: i32) -> Option<[u8; 3]> {
         if area.w <= 0 || area.h <= 0 {
             return None;
         }
-        let d = (area.h / 6).clamp(2, 8);
+        let d = (line_height / 6).clamp(2, 8);
         let (left, top) = (area.x - d, area.y - d);
         let (right, bottom) = (area.x + area.w - 1 + d, area.y + area.h - 1 + d);
         let mut points = Vec::with_capacity(240);
@@ -181,6 +201,99 @@ impl BgraImage {
         median(samples)
     }
 
+    /// Whether the picture shows a border between two lines of text, one above
+    /// the other: another ground colour, or a ruled line in the gap. Used to
+    /// keep the cells of a table and coloured bars apart.
+    pub fn parts(&self, upper: &Rect, lower: &Rect) -> bool {
+        let (Some(above), Some(below)) = (
+            self.background_color(upper, upper.h),
+            self.background_color(lower, lower.h),
+        ) else {
+            return false;
+        };
+        if distance(above, below) > SAME_GROUND {
+            return true;
+        }
+        // Wider than both texts, so that an underline is not taken for one.
+        let reach = upper.h.min(lower.h);
+        let left = upper.x.min(lower.x) - reach;
+        let right = upper.right().max(lower.right()) + reach;
+        (upper.bottom()..lower.y).any(|y| {
+            let mut first = None;
+            let mut seen = 0;
+            for i in 0..=48 {
+                let x = left + (right - left) * i / 48;
+                let Some((_, colour)) = self.sample_in_bounds(x, y) else {
+                    continue;
+                };
+                seen += 1;
+                if distance(colour, *first.get_or_insert(colour)) > SAME_GROUND {
+                    return false;
+                }
+            }
+            seen >= 24 && first.is_some_and(|colour| distance(colour, above) > SAME_GROUND)
+        })
+    }
+
+    /// How far the ground of a text goes on around it, with nothing in it.
+    /// `line_height` as for `background_color`.
+    pub fn room_around(&self, area: &Rect, line_height: i32) -> Room {
+        /// Soft edges of the letters reach out of the box.
+        const LETTER_EDGE: i32 = 2;
+        const MARGIN: i32 = 8;
+        /// Above and below, only the edge of the painted ground needs it.
+        const EDGE: i32 = 6;
+        let Some(ground) = self.background_color(area, line_height) else {
+            return Room::default();
+        };
+        let is_ground = |x: i32, y: i32| {
+            self.sample_in_bounds(x, y)
+                .is_some_and(|(_, colour)| distance(colour, ground) <= SAME_GROUND)
+        };
+        let row = |y: i32| (area.x..area.right()).all(|x| is_ground(x, y));
+        let column = |x: i32| (area.y..area.bottom()).all(|y| is_ground(x, y));
+
+        let start = area.right() + LETTER_EDGE;
+        let widest = area.w.max(0) + 10 * line_height.max(0) + MARGIN;
+        let right = (start..start + widest).take_while(|&x| column(x)).count() as i32;
+        // The engine reports some boxes a few pixels too low or too high. A
+        // row that is partly ground still holds letters; one without any
+        // ground is the edge of the bar or cell.
+        let farthest = (line_height * 35 / 100 + 1).max(4);
+        let outwards = |row_at: &dyn Fn(i32) -> i32| -> (i32, i32) {
+            let mut ink = 0;
+            for d in 1..=farthest {
+                let on_ground = (area.x..area.right())
+                    .filter(|&x| is_ground(x, row_at(d)))
+                    .count() as i32;
+                if on_ground == area.w {
+                    ink = d - 1;
+                    break;
+                }
+                if on_ground == 0 {
+                    return (d - 1, 0);
+                }
+            }
+            let clear = (1..=EDGE).take_while(|d| row(row_at(ink + d))).count();
+            (ink, clear as i32)
+        };
+        let (ink_above, above) = outwards(&|d| area.y - d);
+        let (ink_below, below) = outwards(&|d| area.bottom() - 1 + d);
+        Room {
+            above,
+            right: (right - MARGIN).max(0),
+            below,
+            ink_above,
+            ink_below,
+        }
+    }
+
+    fn sample_in_bounds(&self, x: i32, y: i32) -> Option<(u32, [u8; 3])> {
+        self.bounds
+            .contains_point(x, y)
+            .then(|| self.sample(x, y))?
+    }
+
     /// (luma, RGB) of one pixel, in virtual-desktop coordinates.
     fn sample(&self, x: i32, y: i32) -> Option<(u32, [u8; 3])> {
         let stride = self.width() as usize * BPP;
@@ -198,6 +311,16 @@ impl BgraImage {
         Some((luma, [r, g, b]))
     }
 
+    /// Crop a region given in **virtual-desktop** coordinates.
+    ///
+    /// The three steps here are the whole point of ADR-0004, in order:
+    ///
+    /// 1. clamp the selection to what was actually captured,
+    /// 2. reject a mis-click,
+    /// 3. translate virtual coordinates into buffer-local ones.
+    ///
+    /// Skipping step 3 is the classic bug that works perfectly on a single
+    /// monitor and crops the wrong screen the moment one sits to the left.
     pub fn crop(&self, selection: &Rect) -> Result<BgraImage, CaptureError> {
         let clamped = selection.intersect(&self.bounds);
         if clamped.is_empty() {
@@ -456,10 +579,13 @@ mod tests {
         }
         let frame = BgraImage { bounds, pixels };
         assert_eq!(
-            frame.background_color(&Rect::new(-100, 0, 100, 20)),
+            frame.background_color(&Rect::new(-100, 0, 100, 20), 20),
             Some([32, 32, 36])
         );
-        assert_eq!(frame.background_color(&Rect::new(500, 500, 10, 10)), None);
+        assert_eq!(
+            frame.background_color(&Rect::new(500, 500, 10, 10), 20),
+            None
+        );
     }
 
     /// The slide-title case: big bold dark-red text covering most of its own
@@ -483,7 +609,7 @@ mod tests {
             }
         }
         let frame = BgraImage { bounds, pixels };
-        assert_eq!(frame.background_color(&text_box), Some([255, 255, 255]));
+        assert_eq!(frame.background_color(&text_box, 20), Some([255, 255, 255]));
     }
 
     /// Pure white is the luma formula's worst case; it once overflowed.
@@ -494,7 +620,7 @@ mod tests {
             bounds,
             pixels: vec![255; 40 * 40 * 4],
         };
-        assert_eq!(frame.background_color(&bounds), Some([255, 255, 255]));
+        assert_eq!(frame.background_color(&bounds, 20), Some([255, 255, 255]));
     }
 
     fn synthetic_frame(bounds: Rect) -> BgraImage {
@@ -631,5 +757,92 @@ mod tests {
             capture(Rect::new(0, 0, 0, 0)),
             Err(CaptureError::EmptyDesktop)
         ));
+    }
+
+    /// 200 x 100, at a negative origin, painted by `colour(x, y)`.
+    fn painted(colour: impl Fn(i32, i32) -> [u8; 3]) -> BgraImage {
+        let bounds = Rect::new(-300, -50, 200, 100);
+        let mut pixels = Vec::new();
+        for y in 0..bounds.h {
+            for x in 0..bounds.w {
+                let [r, g, b] = colour(x, y);
+                pixels.extend_from_slice(&[b, g, r, 255]);
+            }
+        }
+        BgraImage { bounds, pixels }
+    }
+
+    const UPPER: Rect = Rect::new(-280, -35, 80, 12);
+    const LOWER: Rect = Rect::new(-280, -11, 80, 12);
+
+    #[test]
+    fn bars_of_two_colours_part_the_lines_on_them() {
+        let white = [255, 255, 255];
+        for other in [[198, 40, 40], [31, 79, 163], [248, 249, 250]] {
+            let image = painted(|_, y| if y < 33 { white } else { other });
+            assert!(image.parts(&UPPER, &LOWER), "{other:?}");
+        }
+        assert!(!painted(|_, _| white).parts(&UPPER, &LOWER));
+    }
+
+    #[test]
+    fn a_ruled_line_parts_and_an_underline_does_not() {
+        let ruled = |from: i32, to: i32| {
+            painted(move |x, y| {
+                if y == 33 && (from..to).contains(&x) {
+                    [200, 200, 200]
+                } else {
+                    [255, 255, 255]
+                }
+            })
+        };
+        assert!(ruled(0, 200).parts(&UPPER, &LOWER));
+        // As wide as the text, which begins at 20.
+        assert!(!ruled(20, 100).parts(&UPPER, &LOWER));
+    }
+
+    #[test]
+    fn the_free_ground_ends_at_the_next_colour() {
+        // The text ends at 100 (inside the picture), the cell at 130.
+        let cell = painted(|x, _| if x < 130 { [255; 3] } else { [180; 3] });
+        let free = cell.room_around(&UPPER, 12).right;
+        assert!((15..=25).contains(&free), "{free}");
+        let filled = painted(|x, _| if x < 104 { [255; 3] } else { [180; 3] });
+        assert_eq!(filled.room_around(&UPPER, 12).right, 0);
+        // Never beyond the picture.
+        assert!(painted(|_, _| [255; 3]).room_around(&UPPER, 12).right <= 100);
+    }
+
+    #[test]
+    fn a_narrow_cell_gives_its_own_colour_and_its_edges() {
+        // Blue from 30 to 72, and a text of three lines with 4 px around it.
+        let blue = [31, 79, 163];
+        let cell = painted(|_, y| {
+            if (30..72).contains(&y) {
+                blue
+            } else {
+                [255; 3]
+            }
+        });
+        let text = Rect::new(-280, -16, 80, 34);
+        assert_eq!(cell.background_color(&text, 10), Some(blue));
+        let room = cell.room_around(&text, 10);
+        assert_eq!((room.above, room.below), (4, 4));
+    }
+
+    #[test]
+    fn letters_that_reach_out_of_the_box_are_found() {
+        // Strokes every 6 px, from 11 down; the box begins 4 px too low.
+        let image = painted(|x, y| {
+            let stroke = (20..100).contains(&x) && x % 6 < 2 && (11..27).contains(&y);
+            if stroke {
+                [230; 3]
+            } else {
+                [43; 3]
+            }
+        });
+        let room = image.room_around(&UPPER, 12);
+        assert_eq!((room.ink_above, room.ink_below), (4, 0));
+        assert_eq!((room.above, room.below), (6, 6));
     }
 }

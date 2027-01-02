@@ -15,72 +15,65 @@ use tracing::{info, warn};
 
 use crate::hotkey::{self, HotkeyState};
 use crate::i18n::t;
-use crate::windows_mgr;
 
 const ID_CAPTURE: &str = "capture";
 const ID_SETTINGS: &str = "settings";
-const ID_LOGS: &str = "logs";
 const ID_QUIT: &str = "quit";
 
-/// The menu, in the current interface language.
-fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    // Disabled: a label, so "which version is this?" has an answer without
-    // opening anything.
-    let version = MenuItem::with_id(
-        app,
-        "version",
-        format!("on-screen-translator {}", app.package_info().version),
-        false,
-        None::<&str>,
-    )?;
-    let capture = MenuItem::with_id(
-        app,
-        ID_CAPTURE,
-        t("Translate text on screen", "Ekrandaki yazıyı çevir"),
-        true,
-        None::<&str>,
-    )?;
-    let settings = MenuItem::with_id(
-        app,
-        ID_SETTINGS,
-        t("Settings…", "Ayarlar…"),
-        true,
-        None::<&str>,
-    )?;
-    let separator = PredefinedMenuItem::separator(app)?;
-    // Error messages point here ("open the log from the tray menu"), so it
-    // has to exist. The log holds shapes and timings only (invariant 5).
-    let logs = MenuItem::with_id(
-        app,
-        ID_LOGS,
-        t("Open log folder", "Günlük klasörünü aç"),
-        true,
-        None::<&str>,
-    )?;
-    let quit = MenuItem::with_id(app, ID_QUIT, t("Quit", "Çıkış"), true, None::<&str>)?;
+fn active_shortcut(app: &AppHandle) -> Option<String> {
+    app.try_state::<HotkeyState>().and_then(|s| s.active())
+}
 
-    let top = PredefinedMenuItem::separator(app)?;
-    Menu::with_items(
-        app,
-        &[
-            &version, &top, &capture, &settings, &separator, &logs, &quit,
-        ],
+/// Everything after the tab stands at the right edge of the menu. A plain
+/// text and not a real accelerator: the shortcut belongs to all of Windows and
+/// is registered elsewhere, here it is only recalled.
+fn capture_label(shortcut: Option<&str>) -> String {
+    let right = match shortcut {
+        Some(accelerator) => hotkey::shown(accelerator),
+        None => t("no shortcut", "kısayol yok").to_string(),
+    };
+    format!(
+        "{}\t{right}",
+        t("Translate text on screen", "Ekrandaki yazıyı çevir")
     )
+}
+
+/// The menu, in the current interface language (docs/site.md, Tray).
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    let capture = item(ID_CAPTURE, &capture_label(active_shortcut(app).as_deref()))?;
+    let settings = item(ID_SETTINGS, t("Settings", "Ayarlar"))?;
+    let line = PredefinedMenuItem::separator(app)?;
+    let quit = item(ID_QUIT, t("Quit", "Çıkış"))?;
+    Menu::with_items(app, &[&capture, &settings, &line, &quit])
+}
+
+/// The icon drawn for the size that the tray shows: 16 px at 100 %, 20 at
+/// 125 %, 24 at 150 %, 32 at 200 %. The default window icon is always 32 px,
+/// and Windows would scale it down to a blur.
+fn tray_image() -> tauri::image::Image<'static> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
+
+    // SAFETY: reads one number, no pointers.
+    match unsafe { GetSystemMetrics(SM_CXSMICON) } {
+        ..=16 => tauri::include_image!("icons/tray/16.png"),
+        17..=20 => tauri::include_image!("icons/tray/20.png"),
+        21..=24 => tauri::include_image!("icons/tray/24.png"),
+        25..=32 => tauri::include_image!("icons/tray/32.png"),
+        33..=40 => tauri::include_image!("icons/tray/40.png"),
+        _ => tauri::include_image!("icons/tray/48.png"),
+    }
 }
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let menu = menu(app)?;
 
     TrayIconBuilder::with_id("main")
-        .icon(
-            app.default_window_icon()
-                .cloned()
-                .ok_or_else(|| tauri::Error::AssetNotFound("default window icon".into()))?,
-        )
+        .icon(tray_image())
         .menu(&menu)
         // Left-click captures; the menu is right-click only (FR-03).
         .show_menu_on_left_click(false)
-        .tooltip(tooltip(app))
+        .tooltip(tooltip(active_shortcut(app).as_deref()))
         .on_menu_event(on_menu_event)
         .on_tray_icon_event(on_tray_event)
         .build(app)?;
@@ -88,22 +81,23 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The tooltip carries the current hotkey so the user can always recall the
-/// binding without opening Settings (F1).
-fn tooltip(app: &AppHandle) -> String {
-    match app.try_state::<HotkeyState>().and_then(|s| s.active()) {
-        Some(accelerator) => format!("on-screen-translator — {accelerator}"),
+/// The tooltip carries the current shortcut so the user can always recall it
+/// without opening anything (F1).
+fn tooltip(shortcut: Option<&str>) -> String {
+    match shortcut {
+        Some(accelerator) => format!("on-screen-translator: {}", hotkey::shown(accelerator)),
         None => t(
-            "on-screen-translator — no hotkey bound",
-            "on-screen-translator — kısayol atanmamış",
+            "on-screen-translator: no shortcut",
+            "on-screen-translator: kısayol yok",
         )
         .to_string(),
     }
 }
 
-/// Rebuild the menu and tooltip after the interface language changed.
-pub fn refresh_text(app: &AppHandle) {
+/// Menu and tooltip anew, after another shortcut or interface language.
+pub fn refresh(app: &AppHandle) {
     use tauri::tray::TrayIconId;
+    // Not there yet while the program starts; `build` reads the same state.
     if let Some(tray) = app.tray_by_id(&TrayIconId::new("main")) {
         match menu(app) {
             Ok(menu) => {
@@ -111,15 +105,7 @@ pub fn refresh_text(app: &AppHandle) {
             }
             Err(e) => warn!(error = %e, "tray_menu_rebuild_failed"),
         }
-        let _ = tray.set_tooltip(Some(tooltip(app)));
-    }
-}
-
-/// Refresh the tooltip after a rebind.
-pub fn refresh_tooltip(app: &AppHandle) {
-    use tauri::tray::TrayIconId;
-    if let Some(tray) = app.tray_by_id(&TrayIconId::new("main")) {
-        let _ = tray.set_tooltip(Some(tooltip(app)));
+        let _ = tray.set_tooltip(Some(tooltip(active_shortcut(app).as_deref())));
     }
 }
 
@@ -127,14 +113,8 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         ID_CAPTURE => hotkey::trigger(app),
         ID_SETTINGS => {
-            if let Err(e) = windows_mgr::open_settings(app) {
+            if let Err(e) = crate::pipeline::open_settings(app, None) {
                 warn!(error = %e, "settings_window_failed");
-            }
-        }
-        ID_LOGS => {
-            let dir = crate::logging::log_dir();
-            if let Err(e) = crate::desktop::open_url(&dir.to_string_lossy()) {
-                warn!(error = %e, "open_log_folder_failed");
             }
         }
         ID_QUIT => quit(app),
@@ -167,5 +147,29 @@ fn on_tray_event(tray: &tauri::tray::TrayIcon, event: TrayIconEvent) {
     } = event
     {
         hotkey::trigger(tray.app_handle());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::{with_lang, Lang};
+
+    #[test]
+    fn the_menu_recalls_the_shortcut_at_the_right() {
+        assert_eq!(
+            capture_label(Some("Alt+Shift+T")),
+            "Translate text on screen\tAlt+Shift+T"
+        );
+        assert_eq!(tooltip(Some("Super+T")), "on-screen-translator: Win+T");
+    }
+
+    #[test]
+    fn without_a_shortcut_menu_and_tip_say_so() {
+        assert_eq!(capture_label(None), "Translate text on screen\tno shortcut");
+        with_lang(Lang::Tr, || {
+            assert_eq!(capture_label(None), "Ekrandaki yazıyı çevir\tkısayol yok");
+            assert_eq!(tooltip(None), "on-screen-translator: kısayol yok");
+        });
     }
 }

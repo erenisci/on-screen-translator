@@ -1,4 +1,4 @@
-//! Tauri commands — the contract in docs/architecture/api.md.
+//! Tauri commands — the contract in docs/api.md.
 //!
 //! Invariant 8: handlers contain **no logic**. They validate, delegate, and map
 //! errors. Logic in a command handler is logic that cannot be tested without
@@ -10,18 +10,18 @@
 //! and make `Esc` unresponsive (NFR-R1).
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
-use tracing::warn;
+use tauri::{AppHandle, Manager, State};
 
 use crate::capture::{geometry::Rect, MonitorInfo};
 use crate::error::{AppError, CommandResult};
-use crate::hotkey::{self, HotkeyResult, HotkeyState};
+use crate::hotkey::{HotkeyResult, HotkeyState};
 use crate::i18n::t;
+use crate::preferences;
 use crate::protocol;
-use crate::session::{ResultStore, SessionStore};
+use crate::session::{LastRegion, PanelContent, ResultStore, SessionStore};
 use crate::settings::{self, Settings};
-use crate::translate::{ProviderId, TranslateResult};
-use crate::windows_mgr;
+use crate::translate::{ProviderId, ProviderStatus, TranslateResult};
+use crate::windows_mgr::{self, CurrentPlace, SettingsPlace};
 
 /// Run blocking work off the main thread.
 async fn blocking<T: Send + 'static>(
@@ -29,7 +29,9 @@ async fn blocking<T: Send + 'static>(
 ) -> CommandResult<T> {
     tauri::async_runtime::spawn_blocking(work)
         .await
-        .map_err(|e| AppError::internal(format!("worker thread failed: {e}")))?
+        // Not the error itself: it quotes the panic message, which may hold
+        // captured text. The place of the panic is in the log.
+        .map_err(|_| AppError::internal("worker thread failed"))?
 }
 
 fn provider_id(raw: &str) -> CommandResult<ProviderId> {
@@ -51,9 +53,13 @@ pub struct CaptureFrameInfo {
     pub monitors: Vec<MonitorInfo>,
     pub frame_url: String,
     pub session_id: String,
-    /// The overlay window's own scale factor. The frontend converts CSS to
-    /// physical with THIS number and nothing else (ADR-0004).
+    /// The overlay window's own scale factor. Only a fallback: the page
+    /// converts with its `devicePixelRatio`, and with this number if that is
+    /// unusable (`coords.ts`, ADR-0004).
     pub scale_factor: f64,
+    /// The area read last, physical pixels in virtual-desktop space. `null` if
+    /// nothing was read yet or it is not completely on these screens.
+    pub last_region: Option<Rect>,
 }
 
 #[derive(Debug, Serialize)]
@@ -62,17 +68,8 @@ pub struct CaptureFrameInfo {
 pub struct AppInfo {
     pub version: String,
     pub hotkey: String,
-    pub degraded_reasons: Vec<String>,
-}
-
-/// FR-61: set when this launch found the settings file unreadable and started
-/// on defaults. Shown in Settings until the user saves, which writes a good
-/// file again.
-#[derive(Default)]
-pub struct SettingsRecovered(pub std::sync::atomic::AtomicBool);
-
-pub fn emit_error(app: &AppHandle, error: &AppError) {
-    let _ = app.emit("otr://error", error);
+    /// Why something works less than fully: no shortcut, settings reset.
+    pub degraded_reasons: Vec<AppError>,
 }
 
 /* ----------------------------------------------------------- capture ---- */
@@ -81,6 +78,7 @@ pub fn emit_error(app: &AppHandle, error: &AppError) {
 pub fn get_capture_frame(
     app: AppHandle,
     sessions: State<'_, SessionStore>,
+    last: State<'_, LastRegion>,
 ) -> CommandResult<CaptureFrameInfo> {
     // The overlay's own scale factor, not any monitor's: Windows gives a window
     // one DPI even when it spans a 150% and a 100% display.
@@ -96,6 +94,7 @@ pub fn get_capture_frame(
             frame_url: protocol::frame_url(&session.id),
             session_id: session.id.clone(),
             scale_factor,
+            last_region: last.on(&session.topology.monitors),
         })
         .ok_or_else(|| AppError::capture_failed("get_capture_frame called with no active session"))
 }
@@ -110,20 +109,6 @@ pub async fn translate_region(
     let sessions = sessions.inner().clone();
     let results = results.inner().clone();
     blocking(move || crate::pipeline::translate_region(&app, &sessions, &results, rect)).await
-}
-
-/// OCR only — no translation, no network.
-///
-/// Separate from `translate_region` because the source text has a life of its
-/// own: it is how recognition is exercised without a provider configured at
-/// all.
-#[tauri::command]
-pub async fn recognize_region(
-    sessions: State<'_, SessionStore>,
-    rect: Rect,
-) -> CommandResult<crate::ocr::OcrResult> {
-    let sessions = sessions.inner().clone();
-    blocking(move || crate::pipeline::recognize_region(&sessions, rect)).await
 }
 
 #[tauri::command]
@@ -155,114 +140,104 @@ pub fn close_overlay(
 }
 
 #[tauri::command]
-pub fn close_panel(app: AppHandle, results: State<'_, ResultStore>) {
-    crate::pipeline::close_panel(&app, &results);
+pub fn close_panel(
+    app: AppHandle,
+    sessions: State<'_, SessionStore>,
+    results: State<'_, ResultStore>,
+) {
+    crate::pipeline::dismiss_panel(&app, &sessions, &results);
 }
 
 #[tauri::command]
-pub fn get_panel_result(results: State<'_, ResultStore>) -> CommandResult<Option<TranslateResult>> {
-    Ok(results.result())
+pub fn get_panel_content(results: State<'_, ResultStore>) -> CommandResult<PanelContent> {
+    Ok(results.content())
+}
+
+/// `async` although it is quick: a window built inside a plain command, on the
+/// main thread, blocks WebView2 and with it the whole program.
+#[tauri::command]
+pub async fn show_panel(app: AppHandle, results: State<'_, ResultStore>) -> CommandResult<()> {
+    let results = results.inner().clone();
+    blocking(move || crate::pipeline::show_panel(&app, &results)).await
 }
 
 /* ---------------------------------------------------------- settings ---- */
 
 #[tauri::command]
 pub fn get_settings() -> CommandResult<Settings> {
-    let mut current = settings::load().settings;
-    // The registry is the truth for autostart: the user may have removed the
-    // entry from Task Manager since we last wrote the file (F2).
-    current.start_with_windows = crate::autostart::is_enabled();
-    Ok(current)
+    Ok(preferences::current())
 }
 
+/// Only the fields that changed. A window cannot write back old values.
 #[tauri::command]
-pub fn save_settings(app: AppHandle, mut settings: Settings) -> CommandResult<Settings> {
-    settings.normalize();
-
-    // The hotkey applies live (FR-60). If the rebind fails we keep the working
-    // binding and persist that, so the stored value never claims something
-    // that isn't actually registered.
-    let current = app.state::<HotkeyState>().active();
-    if current.as_deref() != Some(settings.hotkey.as_str()) {
-        let result = hotkey::register(&app, &settings.hotkey);
-        if !result.ok && !result.active.is_empty() {
-            settings.hotkey = result.active;
-        }
-        crate::tray::refresh_tooltip(&app);
-    }
-
-    settings
-        .save()
-        .map_err(|e| AppError::internal(format!("settings save failed: {e}")))?;
-    if let Some(recovered) = app.try_state::<SettingsRecovered>() {
-        recovered
-            .0
-            .store(false, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    // The interface language applies live too: the tray menu and the
-    // Settings title switch now; other windows pick it up when next opened.
-    let before = crate::i18n::current();
-    if crate::i18n::apply(&settings.ui_language) != before {
-        crate::tray::refresh_text(&app);
-        windows_mgr::refresh_titles(&app);
-    }
-
-    let _ = app.emit("otr://settings-changed", &settings);
-    Ok(settings)
+pub fn update_settings(app: AppHandle, patch: settings::Patch) -> CommandResult<Settings> {
+    preferences::apply_patch(&app, patch)
 }
 
 #[tauri::command]
 pub fn set_hotkey(app: AppHandle, accelerator: String) -> CommandResult<HotkeyResult> {
-    let result = hotkey::register(&app, &accelerator);
-    crate::tray::refresh_tooltip(&app);
-
-    if result.ok {
-        let mut current = settings::load().settings;
-        current.hotkey = result.active.clone();
-        if let Err(e) = current.save() {
-            warn!(error = %e, "hotkey registered but settings save failed");
-        }
-    }
-    Ok(result)
+    Ok(preferences::set_hotkey(&app, &accelerator))
 }
 
 /// Write a key straight to Credential Manager. Never echoed back (FR-62).
-/// An empty key clears it.
+/// An empty key clears it. A key for a service with an address of one's own is
+/// saved for the address that is set now, so that one has to be usable.
 #[tauri::command]
 pub fn set_provider_key(provider: String, key: String) -> CommandResult<()> {
     let id = provider_id(&provider)?;
     let result = if key.trim().is_empty() {
         crate::secrets::clear_key(id)
     } else {
-        crate::secrets::set_key(id, &key)
+        // Saved for the address in force, never for one of the defaults.
+        let chosen = settings::for_translation();
+        let address = if chosen.known {
+            crate::translate::key_address(&chosen.settings, id)
+        } else {
+            Err(crate::translate::TranslateError::SettingsUnreadable)
+        }
+        .map_err(|e| crate::error::translate_error(e, id))?;
+        crate::secrets::set_key(id, &key, address.as_deref())
     };
     result.map_err(|e| {
         AppError::new(
             crate::error::ErrorCode::Internal,
-            t("Couldn't save the key.", "Anahtar kaydedilemedi."),
+            t("The key could not be saved.", "Anahtar kaydedilemedi."),
         )
         .with_action(t(
-            "Try again. Windows Credential Manager refused the write.",
-            "Tekrar deneyin. Windows Kimlik Bilgileri Yöneticisi kaydı reddetti.",
+            "Windows Credential Manager did not take it. Try again.",
+            "Windows Kimlik Bilgileri Yöneticisi kabul etmedi. Yeniden deneyin.",
         ))
         .with_detail(e.to_string())
     })
 }
 
+/// How a service stands: key, address, what is missing. No request.
 #[tauri::command]
-pub fn has_provider_key(provider: String) -> CommandResult<bool> {
-    Ok(crate::secrets::has_key(provider_id(&provider)?))
+pub fn get_provider_status(provider: String) -> CommandResult<ProviderStatus> {
+    Ok(status_of(provider_id(&provider)?))
+}
+
+fn status_of(id: ProviderId) -> ProviderStatus {
+    let settings = settings::load().settings;
+    crate::translate::provider_status(&settings, id, crate::secrets::get_key(id))
 }
 
 #[tauri::command]
 pub fn clear_provider_key(provider: String) -> CommandResult<()> {
-    crate::secrets::clear_key(provider_id(&provider)?)
-        .map_err(|e| AppError::internal(e.to_string()))
+    crate::secrets::clear_key(provider_id(&provider)?).map_err(|e| {
+        AppError::new(
+            crate::error::ErrorCode::Internal,
+            t("The key could not be removed.", "Anahtar silinemedi."),
+        )
+        .with_action(t(
+            "Try again, or remove it in Windows Credential Manager.",
+            "Yeniden deneyin ya da Windows Kimlik Bilgileri Yöneticisi'nden silin.",
+        ))
+        .with_detail(e.to_string())
+    })
 }
 
-/// FR-63: one real round trip with a fixed English sample — never anything
-/// from the screen.
+/// One request to GitHub, only when the button is pressed (ADR-0010).
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> CommandResult<crate::updater::UpdateCheck> {
     crate::updater::check(&app).await
@@ -274,6 +249,8 @@ pub async fn install_update(app: AppHandle) -> CommandResult<()> {
     crate::updater::install(&app).await
 }
 
+/// FR-63: one real round trip with a fixed English sample — never anything
+/// from the screen.
 #[tauri::command]
 pub async fn test_provider(provider: String) -> CommandResult<ProviderHealth> {
     let id = provider_id(&provider)?;
@@ -292,6 +269,7 @@ pub async fn test_provider(provider: String) -> CommandResult<ProviderHealth> {
                 confidence: None,
                 line_height: 1,
                 background: None,
+                room: Default::default(),
             }],
             source: Some("en".into()),
             ocr_ms: 0,
@@ -310,14 +288,8 @@ pub async fn test_provider(provider: String) -> CommandResult<ProviderHealth> {
             None => ProviderHealth {
                 ok: true,
                 message: t(
-                    format!(
-                        "Working — \"Good morning\" → \"{}\"",
-                        result.full_translation
-                    ),
-                    format!(
-                        "Çalışıyor — \"Good morning\" → \"{}\"",
-                        result.full_translation
-                    ),
+                    format!("It works. Good morning → {}", result.full_translation),
+                    format!("Çalışıyor. Good morning → {}", result.full_translation),
                 ),
             },
         })
@@ -326,28 +298,8 @@ pub async fn test_provider(provider: String) -> CommandResult<ProviderHealth> {
 }
 
 #[tauri::command]
-pub fn set_autostart(enabled: bool) -> CommandResult<bool> {
-    let actual = crate::autostart::set(enabled).map_err(|e| {
-        AppError::new(
-            crate::error::ErrorCode::Internal,
-            t(
-                "Couldn't change the startup setting.",
-                "Başlangıç ayarı değiştirilemedi.",
-            ),
-        )
-        .with_action(t(
-            "Try again, or check Task Manager → Startup apps.",
-            "Tekrar deneyin ya da Görev Yöneticisi → Başlangıç uygulamaları'na bakın.",
-        ))
-        .with_detail(e)
-    })?;
-
-    let mut current = settings::load().settings;
-    current.start_with_windows = actual;
-    if let Err(e) = current.save() {
-        warn!(error = %e, "autostart changed but settings save failed");
-    }
-    Ok(actual)
+pub fn set_autostart(app: AppHandle, enabled: bool) -> CommandResult<bool> {
+    preferences::set_autostart(&app, enabled)
 }
 
 #[tauri::command]
@@ -369,24 +321,42 @@ pub fn copy_to_clipboard(text: String) -> CommandResult<()> {
     crate::desktop::copy_text(&text).map_err(|e| {
         AppError::new(
             crate::error::ErrorCode::Internal,
-            t("Couldn't copy to the clipboard.", "Panoya kopyalanamadı."),
+            t("Could not copy.", "Kopyalanamadı."),
         )
         .with_action(t(
-            "Another app may be holding the clipboard. Try again.",
-            "Pano başka bir uygulama tarafından kullanılıyor olabilir. Tekrar deneyin.",
+            "Another app may be using the clipboard. Try again.",
+            "Panoyu başka bir uygulama kullanıyor olabilir. Yeniden deneyin.",
         ))
         .with_detail(e)
     })
 }
 
+/// `async` for the same reason as `show_panel`.
 #[tauri::command]
-pub fn open_settings(app: AppHandle) -> CommandResult<()> {
-    windows_mgr::open_settings(&app)
-        .map_err(|e| AppError::internal(format!("settings window failed: {e}")))
+pub async fn open_settings(app: AppHandle, place: Option<SettingsPlace>) -> CommandResult<()> {
+    blocking(move || crate::pipeline::open_settings(&app, place)).await
+}
+
+#[tauri::command]
+pub fn close_settings(app: AppHandle) {
+    windows_mgr::close_settings(&app);
+}
+
+/// Where the page begins. It asks once, when it starts.
+#[tauri::command]
+pub fn get_settings_place(place: State<'_, CurrentPlace>) -> SettingsPlace {
+    place.get()
+}
+
+/// The folder holds shapes and timings only (invariant 5).
+#[tauri::command]
+pub fn open_log_folder() -> CommandResult<()> {
+    crate::desktop::open_url(&crate::logging::log_dir().to_string_lossy())
+        .map_err(AppError::internal)
 }
 
 /// URLs the app may open. Anything else is refused: an unrestricted "open
-/// this URL" command is a phishing primitive (docs/operations/security.md).
+/// this URL" command is a phishing primitive (docs/security.md).
 const EXTERNAL_ALLOWLIST: &[&str] = &[
     "ms-settings:regionlanguage",
     "https://github.com/erenisci/on-screen-translator",
@@ -406,14 +376,27 @@ pub fn is_allowed_external(url: &str) -> bool {
     })
 }
 
+/// Ends a capture that is open: the overlay lies in front of everything and
+/// would hide what was just opened.
 #[tauri::command]
-pub fn open_external(url: String) -> CommandResult<()> {
+pub fn open_external(
+    app: AppHandle,
+    sessions: State<'_, SessionStore>,
+    results: State<'_, ResultStore>,
+    url: String,
+) -> CommandResult<()> {
     if !is_allowed_external(&url) {
         return Err(AppError::internal(
             "blocked an external url not on the allowlist",
         ));
     }
-    crate::desktop::open_url(&url).map_err(AppError::internal)
+    // First opened, then closed: while the overlay has the keyboard, Windows
+    // lets the new window come to the front.
+    crate::desktop::open_url(&url).map_err(AppError::internal)?;
+    if sessions.is_active() {
+        crate::pipeline::end_capture(&app, &sessions, &results);
+    }
+    Ok(())
 }
 
 /// Settings' "Quit" button; the same path as the tray's Quit.
@@ -424,37 +407,10 @@ pub fn quit_app(app: AppHandle) {
 
 #[tauri::command]
 pub fn get_app_info(app: AppHandle) -> CommandResult<AppInfo> {
-    let hotkey = app.state::<HotkeyState>().active();
-    let mut degraded_reasons = Vec::new();
-    let recovered = app
-        .try_state::<SettingsRecovered>()
-        .is_some_and(|r| r.0.load(std::sync::atomic::Ordering::Relaxed));
-    if recovered {
-        degraded_reasons.push(
-            t(
-                "Your settings file couldn't be read, so the defaults are in use. \
-                 The old file was kept as settings.corrupt.json.",
-                "Ayar dosyanız okunamadı, bu yüzden varsayılan ayarlar kullanılıyor. \
-                 Eski dosya settings.corrupt.json olarak saklandı.",
-            )
-            .to_string(),
-        );
-    }
-    if hotkey.is_none() {
-        degraded_reasons.push(
-            t(
-                "No shortcut is registered — choose another one below. \
-                 The tray icon still works.",
-                "Kayıtlı bir kısayol yok — aşağıdan başka bir tane seçin. \
-                 Tepsi simgesi yine de çalışır.",
-            )
-            .to_string(),
-        );
-    }
     Ok(AppInfo {
         version: app.package_info().version.to_string(),
-        hotkey: hotkey.unwrap_or_default(),
-        degraded_reasons,
+        hotkey: app.state::<HotkeyState>().active().unwrap_or_default(),
+        degraded_reasons: preferences::degraded(&app),
     })
 }
 
@@ -480,5 +436,14 @@ mod tests {
         assert!(!is_allowed_external("https://cloud.google.com/translatex"));
         assert!(!is_allowed_external("file:///C:/Windows/System32/cmd.exe"));
         assert!(!is_allowed_external("https://example.com"));
+    }
+
+    #[test]
+    fn a_panic_in_a_worker_tells_the_window_nothing_of_its_message() {
+        let error = tauri::async_runtime::block_on(blocking::<()>(|| {
+            panic!("{}", String::from("private words"))
+        }))
+        .unwrap_err();
+        assert!(!serde_json::to_string(&error).unwrap().contains("private"));
     }
 }

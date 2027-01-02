@@ -4,7 +4,10 @@ src-tauri/target/
 src-tauri/gen/
 src/lib/types.gen.ts
 
-# Prettier's documented scope here is TS/TSX/CSS (docs/engineering/coding-standards.md).
+# Prettier formats TS/TSX/CSS only (docs/architecture.md).
 # Markdown is hand-formatted: the docs use deliberate table alignment that a
 # reflow would churn for no benefit.
 *.md
+
+# Working notes, not in git.
+work/

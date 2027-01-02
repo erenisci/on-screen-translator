@@ -45,12 +45,12 @@ pub async fn check(app: &AppHandle) -> Result<UpdateCheck, AppError> {
     let current = app.package_info().version.to_string();
     let found = app
         .updater()
-        .map_err(|e| failed(format!("updater: {e}")))?
+        .map_err(|e| not_checked(format!("updater: {e}")))?
         .check()
         .await
         .map_err(|e| {
             warn!(error = %e, "update_check_failed");
-            failed(format!("check: {e}"))
+            not_checked(format!("check: {e}"))
         })?;
 
     info!(
@@ -83,45 +83,60 @@ pub async fn install(app: &AppHandle) -> Result<(), AppError> {
                 | tauri_plugin_updater::Error::SignatureUtf8(_) => {
                     not_genuine(format!("install: {e}"))
                 }
-                _ => failed(format!("install: {e}")),
+                _ => not_downloaded(format!("install: {e}")),
             }
         })
+}
+
+const RELEASES_URL: &str = "https://github.com/erenisci/on-screen-translator/releases/latest";
+
+/// Every failure leads to the releases page: updating by hand always works.
+fn update_error(message: &str, action: &str, detail: String) -> AppError {
+    AppError::new(ErrorCode::UpdateFailed, message)
+        .with_action(action)
+        .with_action_url(RELEASES_URL)
+        .with_detail(detail)
 }
 
 /// The download doesn't carry our signature: corrupted, or not ours. It is
 /// never run.
 fn not_genuine(detail: String) -> AppError {
-    AppError::new(
-        ErrorCode::UpdateFailed,
+    update_error(
         t(
-            "The downloaded update failed its signature check, so it was not installed.",
-            "İndirilen güncelleme imza denetiminden geçemedi, bu yüzden kurulmadı.",
+            "The update may be damaged or fake. It was not installed.",
+            "Güncelleme bozuk ya da sahte olabilir. Kurulmadı.",
         ),
+        t(
+            "Get the new version from GitHub yourself.",
+            "Yeni sürümü GitHub'dan kendiniz indirin.",
+        ),
+        detail,
     )
-    .with_action(t(
-        "Download the latest version from GitHub instead.",
-        "Bunun yerine son sürümü GitHub'dan indirin.",
-    ))
-    .with_action_url(RELEASES_URL)
-    .with_detail(detail)
 }
 
-const RELEASES_URL: &str = "https://github.com/erenisci/on-screen-translator/releases/latest";
-
-fn failed(detail: String) -> AppError {
-    AppError::new(
-        ErrorCode::UpdateFailed,
+fn not_checked(detail: String) -> AppError {
+    update_error(
+        t("GitHub did not answer.", "GitHub yanıt vermedi."),
         t(
-            "Couldn't check for or download the update.",
-            "Güncelleme denetlenemedi ya da indirilemedi.",
+            "Check your internet connection, then try again.",
+            "İnternet bağlantınızı kontrol edip yeniden deneyin.",
         ),
+        detail,
     )
-    .with_action(t(
-        "Check your internet connection and try again, or download the latest version from GitHub.",
-        "İnternet bağlantınızı kontrol edip tekrar deneyin ya da son sürümü GitHub'dan indirin.",
-    ))
-    .with_action_url(RELEASES_URL)
-    .with_detail(detail)
+}
+
+fn not_downloaded(detail: String) -> AppError {
+    update_error(
+        t(
+            "The update did not download. This version keeps working.",
+            "Güncelleme indirilemedi. Bu sürüm çalışmaya devam ediyor.",
+        ),
+        t(
+            "Try again, or download it from GitHub.",
+            "Yeniden deneyin ya da GitHub'dan indirin.",
+        ),
+        detail,
+    )
 }
 
 #[cfg(test)]
@@ -131,12 +146,35 @@ mod tests {
     #[test]
     fn a_failed_update_points_somewhere_settings_may_open() {
         for error in [
-            failed("check: offline".into()),
+            not_checked("check: offline".into()),
+            not_downloaded("install: offline".into()),
             not_genuine("bad sig".into()),
         ] {
             assert_eq!(error.code, ErrorCode::UpdateFailed);
             let url = error.action_url.expect("a way out");
             assert!(crate::ipc::is_allowed_external(&url), "{url}");
+        }
+    }
+
+    #[test]
+    fn the_shipped_configuration_keeps_its_locks() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater = &config["plugins"]["updater"];
+        // An old installer must not pass as a new version.
+        assert_eq!(updater["requireSignedVersion"], true);
+        for key in updater.as_object().unwrap().keys() {
+            assert!(!key.starts_with("dangerous"), "{key} is for local trials");
+        }
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        for rule in [
+            "default-src 'self'",
+            "script-src 'self';",
+            "base-uri 'none'",
+            "form-action 'none'",
+            "frame-ancestors 'none'",
+        ] {
+            assert!(csp.contains(rule), "{rule}");
         }
     }
 }

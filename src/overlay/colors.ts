@@ -1,55 +1,44 @@
 /**
  * Colours for a translation drawn over its source: the source's own
- * background, opaque, with whichever of near-black or near-white text reads
- * better on it. The result looks like part of the app it covers rather than a
- * sticker on top of it.
+ * background, opaque, and black or white text, whichever can be read better on
+ * it. Text and ground always come from the same value, so even a wrongly
+ * guessed ground is only a patch of another colour and still readable
+ * (docs/design.md, Translated block).
  */
+
+export type Rgb = readonly [number, number, number];
 
 export interface BoxColors {
   background: string;
   text: string;
-  /** A hairline that separates the box from an identical background. */
-  ring: string;
 }
 
-const FALLBACK: BoxColors = {
-  background: 'rgb(255 255 255)',
-  text: 'rgb(17 17 17)',
-  ring: 'rgb(0 0 0 / 0.35)',
-};
+const BLACK = 'rgb(0 0 0)';
+const WHITE = 'rgb(255 255 255)';
 
-/** Rec. 601 luma, 0-255 — the same formula the core samples with. */
-export function luma([r, g, b]: readonly [number, number, number]): number {
-  return (r * 299 + g * 587 + b * 114) / 1000;
+/** Relative luminance, 0 to 1 (WCAG 2). */
+export function luminance(color: Rgb): number {
+  const [r, g, b] = color.map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-export function boxColors(background: readonly [number, number, number] | null): BoxColors {
-  if (!background) return FALLBACK;
+/** Contrast of two colours, 1 to 21 (WCAG 2). */
+export function contrast(a: Rgb, b: Rgb): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (light + 0.05) / (dark + 0.05);
+}
+
+export function boxColors(background: Rgb | null): BoxColors {
+  // Nothing could be sampled: the ink of our own bar.
+  if (!background) return { background: 'var(--over)', text: WHITE };
   const [r, g, b] = background;
-  const light = luma(background) >= 140;
   return {
     // Fully opaque: any transparency lets the original glyphs show through,
     // and they are high-contrast against exactly this colour.
     background: `rgb(${r} ${g} ${b})`,
-    text: light ? 'rgb(17 17 17)' : 'rgb(245 245 245)',
-    // Strong enough to see where the box ends on a background of its own
-    // colour — a faint hairline vanished on dark screens.
-    ring: light ? 'rgb(0 0 0 / 0.35)' : 'rgb(255 255 255 / 0.55)',
+    text: contrast(background, [0, 0, 0]) >= contrast(background, [255, 255, 255]) ? BLACK : WHITE,
   };
-}
-
-export type Tone = 'light' | 'dark';
-
-/**
- * Whether the selected area is light or dark, from the backgrounds the core
- * sampled behind its lines. The selection frame switches colour on it so it
- * stays visible on a dark screen. `null` when nothing was sampled.
- */
-export function selectionTone(
-  backgrounds: readonly (readonly [number, number, number] | null)[],
-): Tone | null {
-  const sampled = backgrounds.filter((b): b is readonly [number, number, number] => b !== null);
-  if (sampled.length === 0) return null;
-  const average = sampled.reduce((sum, b) => sum + luma(b), 0) / sampled.length;
-  return average >= 140 ? 'light' : 'dark';
 }

@@ -7,14 +7,14 @@
  *
  * Pure by construction: text measurement is injected, so the ladder can be
  * tested without a DOM and the same logic drives both the real canvas measurer
- * and the tests. See docs/quality/testing-strategy.md.
+ * and the tests. See docs/testing.md.
  */
 
 /** Measures the rendered width of `text` at `fontPx`, in CSS pixels. */
 export type MeasureText = (text: string, fontPx: number) => number;
 
 export interface FitOptions {
-  /** Width available, CSS px. The source bbox width — never grows. */
+  /** Width available, CSS px. Lines are wrapped to it, and no line is ever wider. */
   boxWidth: number;
   /** Height of the source bbox, CSS px. Fitting inside this is step 1. */
   boxHeight: number;
@@ -45,8 +45,8 @@ export const ELLIPSIS = '…';
 
 /**
  * Greedy word wrap. A single word wider than the box gets its own line and is
- * allowed to overflow: breaking mid-word makes an unfamiliar language harder to
- * read, which is the opposite of the point.
+ * not broken: half a word makes an unfamiliar language harder to read, which is
+ * the opposite of the point. fitText makes the letters smaller instead.
  */
 export function wrapText(
   text: string,
@@ -98,45 +98,41 @@ export function fitText(text: string, options: FitOptions): FitResult {
   };
   if (text.trim() === '' || boxWidth <= 0) return empty;
 
+  const words = text.split(/\s+/).filter((w) => w.length > 0);
+  const wordsFit = (fontPx: number) => words.every((w) => measure(w, fontPx) <= boxWidth);
+
   // Step 1 — shrink. Largest integer size whose wrapped text fits the source box.
   for (let fontPx = Math.round(maxFontPx); fontPx >= floor; fontPx -= 1) {
     const lines = wrapText(text, fontPx, boxWidth, measure);
     const height = lines.length * fontPx * lineHeight;
-    if (height <= boxHeight) {
+    if (height <= boxHeight && wordsFit(fontPx)) {
       return { fontPx, lines, height, grew: false, clipped: false };
     }
   }
 
-  // Step 2 — grow. At the floor, wrap and take the height we need.
-  const lines = wrapText(text, floor, boxWidth, measure);
-  const lineBox = floor * lineHeight;
-  const neededHeight = lines.length * lineBox;
-
-  if (neededHeight <= maxGrowHeight) {
-    return {
-      fontPx: floor,
-      lines,
-      height: neededHeight,
-      grew: neededHeight > boxHeight,
-      clipped: false,
-    };
-  }
+  // Step 2 — grow. At the floor, wrap and take the height we need. For a word
+  // that is still too wide the letters may go down to the legible minimum, also
+  // where a larger text size set a higher floor.
+  let fontPx = floor;
+  while (fontPx > DEFAULT_MIN_FONT_PX && !wordsFit(fontPx)) fontPx -= 1;
+  const lines = wrapText(text, fontPx, boxWidth, measure);
+  const lineBox = fontPx * lineHeight;
+  const maxLines = Math.max(1, Math.floor(maxGrowHeight / lineBox + 1e-6));
 
   // Step 3 — clip, keeping at least one line so something is always readable.
-  const maxLines = Math.max(1, Math.floor(maxGrowHeight / lineBox));
-  const kept = lines.slice(0, maxLines);
-  const lastIndex = kept.length - 1;
-  const last = kept[lastIndex];
-  if (last !== undefined) {
-    kept[lastIndex] = clipLine(last, floor, boxWidth, measure);
-  }
+  const kept = lines.slice(0, maxLines).map((line, index) => {
+    const textGoesOn = index === maxLines - 1 && lines.length > maxLines;
+    return textGoesOn || measure(line, fontPx) > boxWidth
+      ? clipLine(line, fontPx, boxWidth, measure)
+      : line;
+  });
 
   return {
-    fontPx: floor,
+    fontPx,
     lines: kept,
     height: kept.length * lineBox,
     grew: kept.length * lineBox > boxHeight,
-    clipped: true,
+    clipped: lines.length > maxLines || !wordsFit(fontPx),
   };
 }
 
