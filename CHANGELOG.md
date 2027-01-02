@@ -3,10 +3,60 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) · Versioning: [SemVer](https://semver.org/).
 
-<!-- acta:track adds entries under [Unreleased], and promotes them to a version on release.
-     APPEND-LOG: never rewrite past versions. Newest on top. -->
+<!-- Newest on top. Past versions are never rewritten. -->
 
 ## [Unreleased]
+
+## [1.1.0] - 2027-01-02
+
+**In short:** a new look, one `Esc` that closes everything, translations that stand exactly on their text, and a first
+view that lets you try it at once.
+
+### Added
+
+- **Keep the panel open.** *Keep open* in the panel leaves it there after `Esc`; the next translation goes into it.
+- **The same area again.** Press the shortcut, then `Enter`: handy for subtitles and dialogues.
+- **The buttons that help.** A message now has the one button for it: *Try again*, *Open Settings*, *Change shortcut*.
+- A first view that shows how it works, and lets you try it at once. Later it is *How to use* under About.
+- **A LibreTranslate server or AI model in your own network works without HTTPS**, by its number address, for example
+  `http://192.168.1.10:5000`.
+
+### Changed
+
+- New look for Settings, panel and overlay, with a title bar that follows your theme, and icons drawn for each size.
+- **`Esc` closes the panel too**, unless you keep it open. A right click does the same as `Esc`.
+- **Starting the app by hand opens Settings**, so you see that it runs. Started by Windows, it stays silent.
+- A language chosen in the panel stays your language for the next translation.
+- The tray menu is shorter and shows your shortcut. Version and log folder are in Settings, under About.
+- A new shortcut needs Ctrl, Alt or Win. A saved one with Shift and a function key keeps working.
+- **The translation on the screen is as large as the original**, where there is room. It used to be about a fifth
+  smaller.
+- **Your own server** (LibreTranslate, AI model): an address that can't be used is named, with what to type instead, and
+  nothing is sent until then. Look at it in Settings once after this update.
+- **A key belongs to the server it was entered for.** Saved keys keep working. After a change of address the key is
+  asked for again.
+
+### Fixed
+
+- **Tables, menus and buttons: every translation stands on its own text.** Texts beside each other or on different
+  colours were joined or pushed each other down, and the original showed beside them.
+- **Words are no longer cut off.** A longer translation uses the empty room beside it before its letters get smaller.
+- The entries of a menu get one letter size.
+- **If the screen cannot be captured, the app says so** instead of doing nothing.
+- An open panel no longer gets into the next picture of the screen.
+- On a second screen with larger scaling the panel has its right size and no longer runs off the edge.
+- Changes made in two windows no longer undo each other.
+- Keys of a browser, such as `F5` and `Ctrl+P`, do nothing in the app's windows any more.
+- **`Esc` during a translation ends it**: what has not been sent yet stays on your computer, and no panel opens
+  afterwards.
+
+### Security
+
+- If the settings cannot be read, or name a service the app does not know, nothing is sent and the app says so.
+- Settings says so when a server in your own network is used without encryption.
+- Newer versions of libraries with known holes, among them the one that reads the answers of the services.
+- Stricter rules for what may reach the log, for requests to your own computer behind a proxy, for what the app's
+  windows may do, and for the signature of updates.
 
 ## [1.0.2] - 2026-12-13
 
