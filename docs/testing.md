@@ -92,7 +92,8 @@ Before a release, in full, on three kinds of computer: one monitor; **two with d
 - `Esc` closes everything, `Enter` reads the same area again.
 - Shortcut to first picture with no other window of the app open (TD-04): 1.0.2 465–487 ms in 6 tries, 1.1.0 476–526 ms in 12. With Settings open, 1.0.2 took 243–289 ms in 6 tries.
 - 1.1.0 installed over the running 1.0.2 by its installer: one entry, settings kept, shortcut registered; nothing left after removing but the settings folder.
-- Not tried: the update button against the real 1.1.0 release, Windows 10, a screen reader, a monitor left of or above the primary.
+- The published 1.1.0: installed from the files GitHub built, one translation with MyMemory. The update button in 1.0.2 found it, installed it and started it again within 4 seconds, with the settings kept.
+- Not tried: Windows 10, a screen reader, a monitor left of or above the primary.
 
 ## What never was
 

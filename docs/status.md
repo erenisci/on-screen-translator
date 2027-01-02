@@ -7,11 +7,11 @@ updated: 2027-01-02
 
 ## Now
 
-Version 1.0.2 is published (13 December 2026). Version 1.1.0 is finished and checked, and waits for its release: new look, new icon, Settings in three places, *Keep open*, the same area again, translations that keep to their cells in tables and menus.
+Nothing is being worked on. Version 1.1.0 is published (2 January 2027).
 
 ## Next
 
-The release of 1.1.0 ([deploy.md](deploy.md#release)). Then only what real use shows: a second OCR engine, history, saving the picture are candidates ([product.md](product.md#later-and-never)).
+Only what real use shows. Candidates: a second OCR engine, history, saving the picture ([product.md](product.md#later-and-never)).
 
 ## Blocked
 

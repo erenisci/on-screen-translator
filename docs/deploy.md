@@ -7,7 +7,7 @@ updated: 2027-01-02
 
 GitHub Releases is the only channel. **People only ever get files that CI built from a tag**, never a file from a developer's computer: in a program like this, trust in the file is everything.
 
-Released so far: 0.1.0, 0.2.0, 0.2.1, 1.0.0, 1.0.1, 1.0.2.
+Released so far: 0.1.0, 0.2.0, 0.2.1, 1.0.0, 1.0.1, 1.0.2, 1.1.0.
 
 ## CI
 
