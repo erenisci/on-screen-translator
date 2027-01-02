@@ -1,0 +1,21 @@
+name: A wish
+description: Something the app should do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: What were you trying to do?
+      description: The program or game, the text, and where you got stuck. Leave out anything private, everybody can read this page.
+    validations:
+      required: true
+  - type: textarea
+    id: wish
+    attributes:
+      label: What would have helped?
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        What was already decided against, and why: [Later and never](https://github.com/erenisci/on-screen-translator/blob/main/docs/product.md#later-and-never).

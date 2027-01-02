@@ -1,23 +1,38 @@
 # On a v* tag: full check, build, checksums, and a DRAFT release.
 # The draft is deliberate: the maintainer downloads what CI built, installs it,
-# translates something, and only then publishes (docs/operations/ci-cd.md).
+# translates something, and only then publishes (docs/deploy.md).
+#
+# Three jobs on three fresh machines, so that what runs the most foreign code
+# holds the least:
+#
+#   build    runs npm packages, build scripts and tests. No secret, read only.
+#   sign     has the signing key, in one step, and runs the Tauri CLI only.
+#   publish  may write to the repository, and runs no code from it.
+#
+# What this does not do: a package or compiler taken over by somebody can still
+# change the program in `build`, and `sign` will sign what it gets. It keeps
+# the key from being carried away, so one bad build stays one bad build.
 name: release
 
 on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: write
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Verify version — the tag must match every manifest
         run: |
@@ -28,18 +43,17 @@ jobs:
           grep -q "^version = \"$v\"" src-tauri/Cargo.toml || { echo "::error::Cargo.toml is not $v"; exit 1; }
           grep -q "^## \[$v\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no [$v] section"; exit 1; }
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
-          cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12-10
         with:
+          toolchain: stable
           components: clippy, rustfmt
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
+      # No cache of compiled crates here, unlike check.yml: what is released is
+      # built from the sources named in the lock files and from nothing else.
 
       - run: npm ci
 
@@ -55,13 +69,53 @@ jobs:
           cargo test
           git diff --exit-code -- ../src/lib/types.gen.ts
 
-      - name: Build
+      - name: Build the program, without installers
+        run: npx tauri build --no-bundle
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: program
+          path: src-tauri/target/release/on-screen-translator.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: windows-latest
+    # Only tags `v*` may use this environment (Settings, Environments).
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+
+      # For the Tauri CLI. No package may run a script of its own on this machine.
+      - run: npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: program
+          path: src-tauri/target/release
+
+      - name: Installers and their signatures
+        # Tauri signs while it bundles, so making the installers and signing
+        # them cannot be parted further. Nothing is compiled here.
+        #
         # The updater signature (ADR-0010): the installers get a .sig that the
         # installed app checks against the public key in tauri.conf.json.
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build
+        run: npx tauri bundle
+
+      - name: Version
+        run: echo "VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")" >> "$GITHUB_ENV"
 
       - name: Collect artifacts and checksums
         run: |
@@ -69,6 +123,7 @@ jobs:
           cp src-tauri/target/release/bundle/nsis/*-setup.exe out/
           cp src-tauri/target/release/bundle/msi/*.msi out/
           cp src-tauri/target/release/on-screen-translator.exe "out/on-screen-translator_${VERSION}_x64-portable.exe"
+          cp THIRD-PARTY-LICENSES.txt out/
           # latest.json: what "Check for updates" reads, via releases/latest —
           # so a draft offers nothing until it is published.
           node -e '
@@ -116,11 +171,32 @@ jobs:
           } > notes.md
           cat notes.md
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: |
+            out/
+            notes.md
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: sign
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" out/* \
             --draft \
+            --verify-tag \
             --title "on-screen-translator $GITHUB_REF_NAME" \
             --notes-file notes.md
