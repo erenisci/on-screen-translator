@@ -43,6 +43,7 @@ view that lets you try it at once.
 - **Words are no longer cut off.** A longer translation uses the empty room beside it before its letters get smaller.
 - The entries of a menu get one letter size.
 - **If the screen cannot be captured, the app says so** instead of doing nothing.
+- The installer carries the app's own icon, and a shortcut on the desktop shows the new icon after an update.
 - An open panel no longer gets into the next picture of the screen.
 - On a second screen with larger scaling the panel has its right size and no longer runs off the edge.
 - Changes made in two windows no longer undo each other.

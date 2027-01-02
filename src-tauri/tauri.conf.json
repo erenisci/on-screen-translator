@@ -28,7 +28,12 @@
     "resources": { "../THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt" },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
-      "allowDowngrades": false
+      "allowDowngrades": false,
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "installerHooks": "windows/installer.nsh"
+      }
     },
     "createUpdaterArtifacts": true
   },
